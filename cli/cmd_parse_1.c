@@ -77,7 +77,7 @@ err:
 	cmd_error("bw [in|out|status] <port> [<hexvalue>|off|drop|fc]\n");
 }
 
-void cmd_parse_dns(void) __banked __reentrant
+void cmd_parse_dns(void)
 {
 	__xdata uint8_t *s;
 	uint8_t n;
@@ -899,7 +899,7 @@ static uint8_t ntp_cli_timezone(void) __reentrant
 }
 
 
-void cmd_parse_ntp(void) __banked __reentrant
+void cmd_parse_ntp(void)
 {
 	if (cmd_compare(0, "time")) {
 		ntp_show_time();

@@ -31,7 +31,7 @@
 
 
 void cmd_parse_bw(void);
-void cmd_parse_dns(void) __banked __reentrant;
+void cmd_parse_dns(void);
 void cmd_parse_eee(void);
 void cmd_parse_factory_reset(void);
 void cmd_parse_flash(void);
@@ -54,7 +54,7 @@ void cmd_parse_mac(void);
 void cmd_parse_mirror(void);
 void cmd_parse_mtu(void);
 void cmd_parse_netmask(void);
-void cmd_parse_ntp(void) __banked __reentrant;
+void cmd_parse_ntp(void);
 void cmd_parse_passwd(void);
 void cmd_parse_phyget(void);
 void cmd_parse_physet(void);

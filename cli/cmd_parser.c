@@ -6,6 +6,7 @@
 #include "cmd_parse_health.h"
 #include "rtl837x_flash.h"
 #include "version.h"
+#include "../rtl837x_common.h"
 
 #pragma codeseg BANK2
 #pragma constseg BANK2
@@ -79,6 +80,69 @@ void cmd_tokenize(void) __banked
 	}
 }
 
+
+
+
+struct command {
+	char cmd[16];
+	void (*fn)(void);
+};
+
+__code const struct command level0[] = {
+	{ "reset"  , cmd_parse_reset },
+	{ "factory-reset", cmd_parse_factory_reset },
+	{ "sfp", cmd_parse_sfp },
+	{ "stat", cmd_parse_stat },
+	{ "flash", cmd_parse_flash },
+	{ "port", cmd_parse_port },
+	{ "mtu", cmd_parse_mtu },
+	{ "syslog", cmd_parse_syslog },
+	{ "dns", cmd_parse_dns },
+	{ "ntp", cmd_parse_ntp },
+	{ "time", cmd_parse_ntp },
+	{ "ip", cmd_parse_ip },
+	{ "gw", cmd_parse_gw },
+	{ "netmask", cmd_parse_netmask },
+	{ "l2", cmd_parse_l2 },
+	{ "igmp", cmd_parse_igmp },
+	{ "mac", cmd_parse_mac },
+	{ "hostname", cmd_parse_hostname },
+	{ "stp", cmd_parse_stp },
+#ifdef HEALTH
+	{ "health", cmd_parse_health },
+#endif
+	{ "lacp", cmd_parse_lacp },
+	{ "pvid", cmd_parse_pvid },
+	{ "vlan", cmd_parse_vlan },
+	{ "isolate", cmd_parse_isolate },
+	{ "mirror", cmd_parse_mirror },
+	{ "lag", cmd_parse_lag },
+	{ "laghash", cmd_parse_laghash },
+	{ "reset", cmd_parse_factory_reset },
+	{ "sds", cmd_parse_sds },
+	{ "gpio", cmd_parse_gpio },
+	{ "leds", cmd_parse_leds },
+	{ "regget", cmd_parse_regget },
+	{ "regset", cmd_parse_regset },
+	{ "sdsget", cmd_parse_sdsget },
+	{ "sdsset", cmd_parse_sdsset },
+	{ "phyget", cmd_parse_phyget },
+	{ "physet", cmd_parse_physet },
+	{ "rnd", cmd_parse_rnd },
+	{ "passwd", cmd_parse_passwd },
+	{ "eee", cmd_parse_eee },
+	{ "bw", cmd_parse_bw },
+	{ "temp", cmd_parse_temp },
+	{ "storm", cmd_parse_storm },
+	{ "version", cmd_parse_version },
+	{ "history", cmd_parse_history },
+	{ "ingress", cmd_parse_ingress },
+	{ "session", cmd_parse_session },
+	{ "lldp", cmd_parse_lldp }
+};
+
+
+
 // Identify command
 void cmd_parser(void) __banked
 {
@@ -98,103 +162,16 @@ void cmd_parser(void) __banked
 	print_byte(cmd_words_b[6]); write_char('\n');
 #endif
 	if (cmd_words_len >= 1) {
-		if (cmd_compare(0, "reset")) {
-			cmd_parse_reset();
-		} else if (cmd_compare(0, "factory-reset")) {
-			cmd_parse_factory_reset();
-		} else if (cmd_compare(0, "sfp")) {
-			cmd_parse_sfp();
-		} else if (cmd_compare(0, "stat")) {
-			cmd_parse_stat();
-		} else if (cmd_compare(0, "flash")) {
-			cmd_parse_flash();
-		} else if (cmd_compare(0, "port")) {
-			cmd_parse_port();
-		} else if (cmd_compare(0, "mtu")) {
-			cmd_parse_mtu();
-		} else if (cmd_compare(0, "syslog")) {
-			cmd_parse_syslog();
-		} else if (cmd_compare(0, "dns")) {
-			cmd_parse_dns();
-		} else if (cmd_compare(0, "ntp") || cmd_compare(0, "time")) {
-			cmd_parse_ntp();
-		} else if (cmd_compare(0, "ip")) {
-			cmd_parse_ip();
-		} else if (cmd_compare(0, "gw")) {
-			cmd_parse_gw();
-		} else if (cmd_compare(0, "netmask")) {
-			cmd_parse_netmask();
-		} else if (cmd_compare(0, "l2")) {
-			cmd_parse_l2();
-		} else if (cmd_compare(0, "igmp")) {
-			cmd_parse_igmp();
-		} else if (cmd_compare(0, "mac")) {
-			cmd_parse_mac();
-		} else if (cmd_compare(0, "hostname")) {
-			cmd_parse_hostname();
-		} else if (cmd_compare(0, "stp")) {
-			cmd_parse_stp();
-#ifdef HEALTH
-		} else if (cmd_compare(0, "health")) {
-			cmd_parse_health();
-#endif
-		} else if (cmd_compare(0, "lacp")) {
-			cmd_parse_lacp();
-		} else if (cmd_compare(0, "pvid")) {
-			cmd_parse_pvid();
-		} else if (cmd_compare(0, "vlan")) {
-			cmd_parse_vlan();
-		} else if (cmd_compare(0, "isolate")) {
-			cmd_parse_isolate();
-		} else if (cmd_compare(0, "mirror")) {
-			cmd_parse_mirror();
-		} else if (cmd_compare(0, "lag")) {
-			cmd_parse_lag();
-		} else if (cmd_compare(0, "laghash")) {
-			cmd_parse_laghash();
-		} else if (cmd_compare(0, "sds")) {
-			cmd_parse_sds();
-		} else if (cmd_compare(0, "gpio")) {
-			cmd_parse_gpio();
-		} else if (cmd_compare(0, "leds")) {
-			cmd_parse_leds();
-		} else if (cmd_compare(0, "regget")) {
-			cmd_parse_regget();
-		} else if (cmd_compare(0, "regset")) {
-			cmd_parse_regset();
-		} else if (cmd_compare(0, "sdsget")) {
-			cmd_parse_sdsget();
-		} else if (cmd_compare(0, "sdsset")) {
-			cmd_parse_sdsset();
-		} else if (cmd_compare(0, "phyget")) {
-			cmd_parse_phyget();
-		} else if (cmd_compare(0, "physet")) {
-			cmd_parse_physet();
-		} else if (cmd_compare(0, "rnd")) {
-			cmd_parse_rnd();
-		} else if (cmd_compare(0, "passwd")) {
-			cmd_parse_passwd();
-		} else if (cmd_compare(0, "eee")) {
-			cmd_parse_eee();
-		} else if (cmd_compare(0, "bw")) {
-			cmd_parse_bw();
-		} else if (cmd_compare(0, "temp")) {
-			cmd_parse_temp();
-		} else if (cmd_compare(0, "storm")) {
-			cmd_parse_storm();
-		} else if (cmd_compare(0, "version")) {
-			cmd_parse_version();
-		} else if (cmd_compare(0, "history")) {
-			cmd_parse_history();
-		} else if (cmd_compare(0, "ingress")) {
-			cmd_parse_ingress();
-		} else if (cmd_compare(0, "session")) {
-			cmd_parse_session();
-		} else if (cmd_compare(0, "lldp")) {
-			cmd_parse_lldp();
-		} else {
-			cmd_error("Unknown command\n");
+		err_status = ERR_INVALID_ARGUMENT;
+		for (uint8_t i = 0; i < sizeof(level0) / sizeof(level0[0]); ++i) {
+			if (cmd_compare(0, level0[i].cmd)) {
+				level0[i].fn();
+				err_status = ERR_OK;
+				return;
+			}
 		}
+
+		cmd_error("Unknown command\n");
 
 		if (save_cmd && cmd_words_len && err_status == ERR_OK)
 			cmd_history_save();
