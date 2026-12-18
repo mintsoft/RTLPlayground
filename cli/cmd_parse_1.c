@@ -124,6 +124,8 @@ CMD_PARSER_TABLE(system_cmds, SYSTEM_CMDS);
 // system [dns|dst...]
 void cmd_parse_system(void)
 {
+	cmd_at_least_words(2);
+	cmd_execute(1, system_cmds);
 }
 
 // vlan 1 <xxxx>
