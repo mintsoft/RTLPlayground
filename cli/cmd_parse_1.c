@@ -92,6 +92,20 @@ void print_temperature(uint16_t reg)
 
 void cmd_parse_port(void)
 {
+	cmd_at_least_words(2);
+
+	if (cmd_arg_port_separator(cmd_words_b[1]) == 0)
+		return;
+
+	if (!MACHINE_PORT_VALID(atoi_results_u8) || machine.log_to_phys_port[atoi_results_u8] == NOP) {
+		cmd_status = CMD_ERR_INVALID_ARGUMENT;
+		return;
+	}
+
+	// This is the point to add protections for ports in a lag if
+	// we decide to block them and move them to the other place
+
+	cmd_parse_port_NUMBER();
 }
 
 // stp
