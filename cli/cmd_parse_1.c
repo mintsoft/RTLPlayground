@@ -60,6 +60,8 @@ CMD_PARSER_TABLE(debug_cmds, DEBUG_CMDS);
 // debug [dns|leds|...]
 void cmd_parse_debug(void)
 {
+	cmd_at_least_words(2);
+	cmd_execute(1, debug_cmds);
 }
 
 #define FEATURE_CMDS(X) \
