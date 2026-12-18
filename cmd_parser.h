@@ -7,7 +7,7 @@
 
 extern __xdata uint8_t cmd_buffer[CMD_BUF_SIZE];
 extern __bit cmd_available;
-extern __xdata uint8_t err_status;
+extern __xdata uint8_t cmd_status;
 
 /* Health instrumentation, built with HEALTH=1. Without it the hooks below
  * compile to nothing and the "health" command does not exist. */

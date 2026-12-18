@@ -95,7 +95,7 @@ __xdata uint8_t cmd_history[CMD_HISTORY_SIZE];
 __xdata uint16_t cmd_history_ptr;
 
 // Error set by commands
-__xdata uint8_t err_status;
+__xdata uint8_t cmd_status;
 
 __xdata uint16_t atoi_results_short;
 __xdata uint8_t atoi_results_u8;
@@ -443,7 +443,7 @@ err:
 
 static void cmd_error(__code const char *msg)
 {
-	err_status = ERR_INVALID_ARGUMENT;
+	cmd_status = CMD_ERR_INVALID_ARGUMENT;
 	print_string("Error: ");
 	print_string(msg);
 }
@@ -1797,7 +1797,7 @@ void parse_session(void)
 // Parse command into words
 // cmd_words_len contains the number of words found.
 // cmd_words_b[] contains only start of a word offset.
-// Returns the parsing status via `err_status`-variable.
+// Returns the parsing status via `cmd_status`-variable.
 void cmd_tokenize(void) __banked
 {
 #ifdef DEBUG
@@ -1805,7 +1805,7 @@ void cmd_tokenize(void) __banked
 	print_string_x(&cmd_buffer[0]);
 	write_char('<'); write_char('\n');
 #endif
-	err_status = ERR_OK;
+	cmd_status = CMD_OK;
 	uint8_t line_ptr = 0;
 	uint8_t is_white = 1;
 	uint8_t word = 0;
@@ -1821,7 +1821,7 @@ void cmd_tokenize(void) __banked
 		}
 
 		if (line_ptr == CMD_BUF_SIZE - 1) {
-			err_status = ERR_CMD_TOO_LONG;
+			cmd_status = CMD_ERR_TOO_LONG;
 			return;
 		}
 
@@ -1832,7 +1832,7 @@ void cmd_tokenize(void) __banked
 			if (word >= N_WORDS) {
 				cmd_words_len = 0;
 				print_string("\nSyntax error: too many arguments.");
-				err_status = ERR_TOO_MANY_ARGUMENTS;
+				cmd_status = CMD_ERR_TOO_MANY_ARGUMENTS;
 				return;
 			}
 		} else if (c == ' ') {
@@ -2140,7 +2140,7 @@ void cmd_parser(void) __banked
 		}
 
 
-		if (save_cmd && cmd_words_len && err_status == ERR_OK) {
+		if (save_cmd && cmd_words_len && cmd_status == CMD_OK) {
 			// Find end of the cmd-buffer, looking for the NUL-byte.
 			uint8_t i = cmd_words_b[cmd_words_len - 1];
 			do {
@@ -2210,7 +2210,7 @@ void execute_config(void) __banked
 					cmd_buffer[cmd_idx] = NUL;
 					if (cmd_idx) {
 						cmd_tokenize();
-						if (err_status == ERR_OK)
+						if (cmd_status == CMD_OK)
 							cmd_parser();
 					}
 				}
@@ -2238,24 +2238,24 @@ config_done:
 
 // Execute multiple commands
 // If a command is too long or can't be tokenized, remaining commands are not executed
-// Returns the status via `err_status`-variable.
+// Returns the status via `cmd_status`-variable.
 void execute_commands(__xdata uint8_t *p) __banked {
-	__xdata uint8_t failed = ERR_OK;
-	err_status = ERR_OK;
+	__xdata uint8_t failed = CMD_OK;
+	cmd_status = CMD_OK;
 	uint8_t cmd_idx = 0;
 	while (1) {
 		if (*p == 0 || *p == '\n' || *p == '\r') {
 			if (cmd_idx) {
 				cmd_buffer[cmd_idx] = NUL;
 				cmd_tokenize();
-				if (err_status != ERR_OK)
+				if (cmd_status != CMD_OK)
 					return;
 				cmd_parser();
-				if (failed == ERR_OK)
-					failed = err_status;
+				if (failed == CMD_OK)
+					failed = cmd_status;
 			}
 			if (*p == 0) {
-				err_status = failed;
+				cmd_status = failed;
 				return;
 			}
 			cmd_idx = 0;
@@ -2267,7 +2267,7 @@ void execute_commands(__xdata uint8_t *p) __banked {
 				print_string("ERROR: Command too long: ");
 				print_string_x(cmd_buffer);
 				write_char('\n');
-				err_status = ERR_CMD_TOO_LONG;
+				cmd_status = CMD_ERR_TOO_LONG;
 				return;
 			}
 		}
