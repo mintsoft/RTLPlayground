@@ -555,18 +555,6 @@ void cmd_parser(void) __banked
 			}
 		} else if (cmd_compare(0, "dns")) {
 			dns_parse();
-		} else if (cmd_compare(0, "igmp")) {
-			if (cmd_compare(1, "on"))
-				igmp_enable();
-			else if (cmd_compare(1, "off"))
-				igmp_setup();
-			else if (cmd_compare(1, "show"))
-				igmp_show();
-			else {
-				cmd_error("igmp on|off|show\n");
-			}
-		} else if (cmd_compare(0, "stp")) {
-			stp_parse();
 		} else if (cmd_compare(0, "sds")) {
 			print_reg(RTL837X_REG_SDS_MODES);
 			write_char('\n');
@@ -603,21 +591,6 @@ void cmd_parser(void) __banked
 					write_char(cmd_history[p]);
 				p = (p + 1) & CMD_HISTORY_MASK;
 			}
-		} else if (cmd_compare(0, "lldp")) {
-			if (cmd_compare(1, "on")) {
-				print_string("LLDP enabled\n");
-				lldp_enabled = 1;
-				trap_rma_set(RTL837X_RMA0E_CONF, RTL837X_RMA_ACT_TRAP);
-			} else if (cmd_compare(1, "off")) {
-				print_string("LLDP disabled\n");
-				if (lldp_enabled)
-					lldp_shutdown(lldp_logical_port_status);
-				lldp_enabled = 0;
-				trap_rma_set(RTL837X_RMA0E_CONF, RTL837X_RMA_ACT_FORWARD);
-			} else {
-				cmd_error("Usage: lldp on|off\n");
-			}
-		}
 		else {
 			cmd_error("Unknown command\n");
 		}

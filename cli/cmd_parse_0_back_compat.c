@@ -185,6 +185,13 @@ void cmd_parse_hostname__(void)
 
 void cmd_parse_igmp__(void)
 {
+	if (cmd_compare(1, "on"))
+		igmp_enable();
+	else if (cmd_compare(1, "off"))
+		igmp_setup();
+	else {
+		cmd_error("igmp on|off\n");
+	}
 }
 
 bool vlan_ingress_mode_parse__(char c, __xdata vlan_ingress_mode_t *mode)
