@@ -359,90 +359,340 @@ void cmd_parse_port_NUMBER_remove_tagged(void)
 // port 9 isolation limit-to
 void cmd_parse_port_NUMBER_isolation(void)
 {
+	cmd_at_least_words(4);
+
+	if (cmd_compare(3, "show")) {
+		cmd_parse_port_NUMBER_isolation_show();
+	} else if (cmd_compare(3, "off")) {
+		cmd_parse_port_NUMBER_isolation_off();
+	} else if (cmd_compare(3, "limit-to")) {
+		cmd_parse_port_NUMBER_isolation_limit_to();
+	}
 }
 
 // port 1 isolation show
 void cmd_parse_port_NUMBER_isolation_show(void)
 {
+	cmd_expect_words(4);
+	print_string("\nIsolation: ");
+	uint16_t members = port_isolation_get(phy_settings.port);
+	for (uint8_t i = 0; i < 10; i++) {
+		if (members & 1) {
+			print_phys_port(i);
+			write_char(' ');
+		}
+		members >>= 1;
+	}
+	cmd_status = CMD_OK;
 }
 // port 1 isolation off
 void cmd_parse_port_NUMBER_isolation_off(void)
 {
+	cmd_expect_words(4);
+	uint16_t members = 0;
+	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
+		members |= ((uint16_t)1) << i;
+	members |= PMASK_CPU;
+	port_isolate(phy_settings.port, members);
+	cmd_status = CMD_OK;
 }
 
 // port 1 isolation limit-to 2 3 4
 void cmd_parse_port_NUMBER_isolation_limit_to(void)
 {
+	cmd_at_least_words(5);
+
+	uint16_t members = 0;
+	uint8_t w = 4;
+	while (w < cmd_words_len) {
+		if (cmd_arg_port_cpu_separator(cmd_words_b[w++]) == 0)
+			return;
+		members |= ((uint16_t)1) << atoi_results_u8;
+	}
+
+	port_isolate(phy_settings.port, members);
+	cmd_status = CMD_OK;
 }
 
 // port x mirror-from [none|show]
 // port x mirror-from ports 2 3 4 5]
 void cmd_parse_port_NUMBER_mirror_from(void)
 {
+	cmd_at_least_words(4);
+
+	if (cmd_compare(3, "show")) {
+		cmd_parse_port_NUMBER_mirror_from_show();
+	} else if (cmd_compare(3, "ports")) {
+		cmd_parse_port_NUMBER_mirror_from_ports();
+	} else if (cmd_compare(3, "none")) {
+		cmd_parse_port_NUMBER_mirror_from_none();
+	}
 }
 
 // port 1 mirror-from none
 void cmd_parse_port_NUMBER_mirror_from_none(void)
 {
+	cmd_expect_words(4);
+	port_mirror_del();
+	cmd_status = CMD_OK;
 }
 
 // port 1 mirror-from show
 void cmd_parse_port_NUMBER_mirror_from_show(void)
 {
+	cmd_expect_words(4);
+	reg_read_m(RTL837x_MIRROR_CTRL);
+	uint8_t mPort = sfr_data[3];
+	if (mPort & 1) {
+		print_string("Enabled: ");
+	} else {
+		print_string("NOT Enabled: ");
+	}
+	print_string("Mirroring port: ");
+	print_phys_port(mPort >> 1);
+	reg_read_m(RTL837x_MIRROR_CONF);
+	uint16_t m = sfr_data[0];
+	m = (m << 8) | sfr_data[1];
+	print_string(", Port mask RX: ");
+	print_short(m);
+	m = sfr_data[2];
+	m = (m << 8) | sfr_data[3];
+	print_string(", Port mask TX: ");
+	print_short(m);
+	write_char('\n');
+	cmd_status = CMD_OK;
 }
 
 // port x mirror-from ports 3 4 5
 void cmd_parse_port_NUMBER_mirror_from_ports(void)
 {
+	cmd_at_least_words(5);
+
+	uint8_t w = 4;
+	__xdata uint16_t rx_pmask = 0;
+	__xdata uint16_t tx_pmask = 0;
+
+	while (w < cmd_words_len) {
+		uint8_t idx = cmd_words_b[w++];
+		uint8_t ret = cmd_arg_port(idx);
+		if (ret == 0)
+			return;
+
+		idx += ret;
+
+		ret = cmd_buffer[idx];
+		if (ret == 't' || ret == 'r')
+			idx++;
+		if (!cmd_is_space_or_nul(idx))
+			return;
+		uint16_t pmask = ((uint16_t)1) << atoi_results_u8;
+		if (ret != 't')
+			rx_pmask |= pmask;
+		if (ret != 'r')
+			tx_pmask |= pmask;
+	}
+	port_mirror_set(phy_settings.port, rx_pmask, tx_pmask);
+	cmd_status = CMD_OK;
 }
 
 // port 1 eee [show|disable|speed]
 void cmd_parse_port_NUMBER_eee(void)
 {
+	cmd_at_least_words(4);
+
+	if (cmd_compare(3, "show")) {
+		cmd_expect_words(4);
+		port_eee_status(phy_settings.port);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(3, "disable")) {
+		cmd_expect_words(4);
+		port_eee_disable(phy_settings.port);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(3, "speed")) {
+		cmd_parse_port_NUMBER_eee_speed();
+	}
 }
 
 void cmd_parse_port_NUMBER_eee_speed(void)
 {
+	cmd_expect_words(5);
+
+	__xdata uint8_t speed;
+
+	if (cmd_compare(4, "100m"))
+		speed = EEE_100;
+	else if (cmd_compare(4, "1g"))
+		speed = EEE_1000;
+	else if (cmd_compare(4, "2g5"))
+		speed = EEE_2G5;
+	else if (cmd_compare(4, "10g") && port_to_sds_usage(phy_settings.port) == SDS_EPHY) {
+		uint8_t sds = port_to_sds(phy_settings.port);
+		uint8_t phy_type = machine.sds_settings[sds].sds_settings_t.ephy.type;
+		if (get_phy_max_speed(phy_type) == PHY_SPEED_10G)
+			speed = EEE_10G;
+		else
+			return;
+	} else
+		return;
+
+	port_eee_enable(phy_settings.port, speed);
+	cmd_status = CMD_OK;
 }
 
 // port 1 bw [in|out|show]
 void cmd_parse_port_NUMBER_bw(void)
 {
+	cmd_at_least_words(4);
+
+	if (cmd_compare(3, "in")) {
+		cmd_parse_port_NUMBER_bw_in();
+	} else if (cmd_compare(3, "out")) {
+		cmd_parse_port_NUMBER_bw_out();
+	}
 }
 
 uint8_t cmd_parse_port_NUMBER_bw_in_fc_HEX(__xdata uint32_t *bw)
 {
+	uint8_t hex_size = atoi_hex(cmd_words_b[5]);
+	if (hex_size == 0 || hex_size > 4)
+		return 0;
+
+	*bw = 0;
+
+	uint8_t i = 0;
+	do {
+		hex_size--;
+		*(((uint8_t *)bw) + hex_size) = hexvalue[i++];
+	} while (hex_size);
+
+	if (*bw < 16)
+		return 0;
+
+	return 1;
 }
 
 // port 1 bw in fc ffff
 void cmd_parse_port_NUMBER_bw_in_drop(void)
 {
+	cmd_expect_words(6);
+
+	__xdata uint32_t bw = 0;
+
+	if (!cmd_parse_port_NUMBER_bw_in_fc_HEX(&bw))
+		return;
+
+	bandwidth_ingress_drop(phy_settings.port);
+	bandwidth_ingress_set(phy_settings.port, bw);
+	cmd_status = CMD_OK;
 }
 
 // port 1 bw in fc ffff
 void cmd_parse_port_NUMBER_bw_in_fc(void)
 {
+	cmd_expect_words(6);
+
+	__xdata uint32_t bw = 0;
+
+	if (!cmd_parse_port_NUMBER_bw_in_fc_HEX(&bw))
+		return;
+
+	bandwidth_ingress_fc(phy_settings.port);
+	bandwidth_ingress_set(phy_settings.port, bw);
+	cmd_status = CMD_OK;
 }
 
 // port 1 bw in [drop|fc|off] <hex>
 void cmd_parse_port_NUMBER_bw_in(void)
 {
+	cmd_at_least_words(5);
+
+	if (cmd_compare(4, "off")) {
+		cmd_expect_words(5);
+		bandwidth_ingress_disable(phy_settings.port);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(4, "fc")) {
+		cmd_parse_port_NUMBER_bw_in_fc();
+	} else if (cmd_compare(4, "drop")) {
+		cmd_parse_port_NUMBER_bw_in_drop();
+	}
 }
 
 //port 1 bw out [off|limit] <hex>
 void cmd_parse_port_NUMBER_bw_out(void)
 {
+	cmd_at_least_words(5);
+
+	if (cmd_compare(4, "off")) {
+		cmd_expect_words(5);
+		bandwidth_egress_disable(phy_settings.port);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(4, "limit")) {
+		cmd_parse_port_NUMBER_bw_out_limit();
+	}
 }
 
 // port 1 bw out limit ffff
 void cmd_parse_port_NUMBER_bw_out_limit(void)
 {
+	cmd_expect_words(6);
+
+	__xdata uint32_t bw = 0;
+	uint8_t hex_size = atoi_hex(cmd_words_b[5]);
+	if (hex_size == 0 || hex_size > 4)
+		return;
+
+	uint8_t i = 0;
+	do {
+		hex_size--;
+		*(((uint8_t *) &bw) + hex_size) = hexvalue[i++];
+	} while (hex_size);
+
+	if (bw < 16)
+		return;
+
+	bandwidth_egress_set(phy_settings.port, bw);
+	cmd_status = CMD_OK;
 }
 
 // port 1 bw-storm [bcast|mcast|ucast|umcast] <val> [pps|kbps]
 // port 1 bw-storm [bcast|mcast|ucast|umcast] off
 void cmd_parse_port_NUMBER_storm(void)
 {
+	cmd_expect_words_range(5,6);
+
+	uint8_t type = 0, d;
+	__xdata uint32_t rate;
+	__xdata uint8_t *p;
+
+	while (!cmd_compare(3, storm_types[type])) {
+		if (++type == STORM_TYPES)
+			return;
+	}
+
+	if (cmd_compare(4, "off")) {
+		storm_off(phy_settings.port, type);
+	} else {
+		rate = 0;
+		p = &cmd_buffer[cmd_words_b[4]];
+		do {
+			d = *p++ - '0';
+			if (d > 9 || rate > 99999999)
+				return;
+			rate = (rate << 3) + (rate << 1) + d;
+		} while (*p != ' ' && *p != NUL);
+
+		if (cmd_compare(5, "pps")) {
+			if (!rate || rate > 0xfffff)
+				return;
+			storm_set(phy_settings.port, type, rate, 1);
+		} else if (cmd_compare(5, "kbps")) {
+			if (!rate || rate > 10000000)
+				return;
+			storm_set(phy_settings.port, type, rate, 0);
+		} else
+			return;
+	}
+	cmd_status = CMD_OK;
 }
 
 // port 1 ingress-filter x
