@@ -15,186 +15,212 @@ extern __xdata char passwd[21];
 // system dns show
 void cmd_parse_system_dns(void)
 {
+	cmd_at_least_words(3);
+	if (cmd_compare(2, "server")) {
+		cmd_parse_system_dns_server();
+	} else if (cmd_compare(2, "show")) {
+		dns_show();
+		cmd_status = CMD_OK;
+	}
 }
 // system dns server 1.2.3.4 [5.6.7.8]
 void cmd_parse_system_dns_server(void)
 {
+	cmd_expect_words_range(4,5);
+	__xdata uint8_t ip1[4] = {0,0,0,0};
+	__xdata uint8_t ip2[4] = {0,0,0,0};
+
+	if (parse_ip(cmd_words_b[3]) == 0)
+		return;
+	memcpy(ip1, ip, 4);
+	if (cmd_words_len == 5) {
+		if (parse_ip(cmd_words_b[4]) == 0)
+			return;
+		memcpy(ip2, ip, 4);
+	}
+	memcpy(dns_state.server[0], ip1, 4);
+	memcpy(dns_state.server[1], ip2, 4);
+	cmd_status = CMD_OK;
 }
 
 
 // system dst [off|eu|us]
 void cmd_parse_system_dst(void)
 {
+	cmd_expect_words(3);
+
+	if (cmd_compare(2, "off")) {
+		ntp_state.dst = NTP_DST_OFF;
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "eu")) {
+		ntp_state.dst = NTP_DST_EU;
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "us")) {
+		ntp_state.dst = NTP_DST_US;
+		cmd_status = CMD_OK;
+	}
 }
 
 // system factory-reset
 void cmd_parse_system_factory_reset(void)
 {
+	cmd_expect_words(2);
+	print_string("\nFACTORY RESET\n\n");
+	flash_default_config();
+	cmd_status = CMD_OK;
 }
 
 // system hostname set <name>
 // system hostname show
 void cmd_parse_system_hostname(void)
 {
+	cmd_at_least_words(3);
+
+	if (cmd_compare(2,"show")) {
+		cmd_parse_system_hostname_show();
+	} else if (cmd_compare(2, "set")) {
+		cmd_parse_system_hostname_set();
+	}
 }
 
 // system hostname set blah
 void cmd_parse_system_hostname_set(void)
 {
+	cmd_expect_words(4);
+
+	__xdata uint8_t *src = &cmd_buffer[cmd_words_b[3]];
+	uint8_t len = 0;
+
+	while (src[len] != NUL && src[len] != ' ') {
+		if (len == sizeof(hostname) - 1)
+			return;
+		if (src[len] != name_char(src[len]))
+			return;
+		len++;
+	}
+
+	memcpy(hostname, src, len);
+	hostname[len] = NUL;
+	cmd_status = CMD_OK;
 }
 
 void cmd_parse_system_hostname_show(void)
 {
+	cmd_expect_words(3);
+	print_string_x(hostname);
+	write_char('\n');
+	cmd_status = CMD_OK;
 }
 
 // system ip show
 void cmd_parse_system_ip_show(void)
 {
+	cmd_expect_words(3);
+	print_string("Current IP: ");
+	print_ip(uip_hostaddr);
+	print_string("Current netmask: ");
+	print_ip(uip_netmask); write_char('\n');
+	print_string("Current gateway: ");
+	print_ip(uip_draddr); write_char('\n');
+	if (dhcp_state.state == DHCP_LEASING) {
+		print_string(" (dhcp, renewal in sec: ");
+		print_short(dhcp_state.dhcp_timer);
+		write_char(')');
+	} else {
+		print_string(" (static)");
+	}
+	write_char('\n');
+	cmd_status = CMD_OK;
 }
 
 // system ip
 void cmd_parse_system_ip(void)
 {
+	cmd_at_least_words(3);
+
+	if (cmd_compare(2, "dhcp")) {
+		cmd_expect_words(3);
+		dhcp_start();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "static")) {
+		cmd_parse_system_ip_static();
+	} else if (cmd_compare(2, "gateway")) {
+		cmd_parse_system_ip_gateway();
+	} else if (cmd_compare(2, "show")) {
+		cmd_expect_words(3);
+		cmd_parse_system_ip_show();
+	}
 }
 
 // system ip static 10.10.10.10/24
 void cmd_parse_system_ip_static(void)
 {
+	cmd_expect_words(4);
+
+	if (parse_ip_with_cidr(cmd_words_b[3]) == 0) {
+		return;
+	}
+
+	if (dhcp_state.state)
+		dhcp_stop();
+
+	uint8_t mask[4];
+	uint8_t bits = ip_prefix;
+
+	uip_ipaddr(&uip_hostaddr, ip[0], ip[1], ip[2], ip[3]);
+
+	for (uint8_t i = 0; i < 4; i++) {
+		mask[i] = bits >= 8 ? 255 : bits ? (uint8_t)(255u << (8 - bits)) : 0;
+		bits = bits > 8 ? bits - 8 : 0;
+	}
+	uip_ipaddr(&uip_netmask, mask[0], mask[1], mask[2], mask[3]);
+	cmd_status = CMD_OK;
 }
 
 // system ip gateway <ip>
 void cmd_parse_system_ip_gateway(void)
 {
+	cmd_expect_words(4);
+	if (parse_ip(cmd_words_b[3]) == 0) {
+		return;
+	}
+
+	uip_ipaddr(&uip_draddr, ip[0], ip[1], ip[2], ip[3]);
+	cmd_status = CMD_OK;
 }
 
 // system mac set xxx
 // system mac show
 void cmd_parse_system_mac(void)
 {
+	cmd_at_least_words(3);
+
+	if (cmd_compare(2, "show")) {
+		cmd_parse_system_mac_show();
+	} else if (cmd_compare(2, "set")) {
+		cmd_parse_system_mac_set();
+	}
 }
 
 void cmd_parse_system_mac_show(void)
 {
+	cmd_expect_words(3);
+	print_string("Current MAC: ");
+	print_mac(uip_ethaddr.addr);
+	write_char('\n');
+	cmd_status = CMD_OK;
 }
 void cmd_parse_system_mac_set(void)
 {
-}
+	cmd_expect_words(4);
 
-
-// system mac-table [show|clear]
-void cmd_parse_system_mac_table(void)
-{
-}
-
-// system mgmt-vlan show
-void cmd_parse_system_mgmt_vlan_show(void)
-{
-}
-
-// system mgmt-vlan set x
-void cmd_parse_system_mgmt_vlan_set(void)
-{
-}
-
-// system mgmt-vlan [set|show]
-void cmd_parse_system_mgmt_vlan(void)
-{
-}
-
-// system ntp show
-void cmd_parse_system_ntp_show(void)
-{
-}
-
-// system ntp
-void cmd_parse_system_ntp(void)
-{
-}
-
-void cmd_parse_system_ntp_interval(void)
-{
-}
-
-void cmd_parse_system_ntp_timezone(void)
-{
-}
-// system ntp server blah
-void cmd_parse_system_ntp_server(void)
-{
-}
-
-
-// system password
-void cmd_parse_system_password(void)
-{
-}
-
-// system reboot
-void cmd_parse_system_reboot(void)
-{
-}
-
-// system session-timeout blah
-void cmd_parse_system_session_timeout(void)
-{
-}
-
-// system syslog [server|port|on|off|show]
-void cmd_parse_system_syslog(void)
-{
-}
-
-void cmd_parse_system_syslog_server(void)
-{
-}
-
-// system syslog port blah
-void cmd_parse_system_syslog_port(void)
-{
-}
-
-// system syslog show
-void cmd_parse_system_syslog_show(void)
-{
-}
-
-// system version
-void cmd_parse_system_version(void)
-{
-}
-
-void print_sw_version(void) __banked {
-}
-
-/*
-
-
-// Sets the management MAC from a "mac <aa:bb:cc:dd:ee:ff>" command (or prints
-// the current one with a bare "mac"). Refuses blank/multicast/all-zero-OUI
-// addresses so the running MAC stays reachable, and
-// re-registers the static L2 management entry so the change applies without a
-// reboot. As a regular command a "mac ..." line in the startup config applies
-// on every boot (execute_config runs before the final static L2 entry).
-void parse_mac_cmd(void)
-{
-	if (cmd_words_len == 1) {
-		print_string("Current MAC: ");
-		print_mac(uip_ethaddr.addr);
-		write_char('\n');
+	if (parse_mac(cmd_words_b[3]) == 0)
 		return;
-	}
-	if (cmd_words_len != 2 || !parse_mac(cmd_words_b[1])) {
-		cmd_error("mac [<aa:bb:cc:dd:ee:ff>]\n");
-		return;
-	}
+
 	if ((mac_parse_result[0] & 0x01) || ((mac_parse_result[0] | mac_parse_result[1] | mac_parse_result[2]) == 0)) {
-		cmd_error("the MAC must be unicast with a non-zero first three bytes\n");
 		return;
 	}
-	if (memcmp(mac_parse_result, uip_ethaddr.addr, 6) == 0) {
-		print_string("MAC unchanged\n");
-		return;
-	}
+	memcmp(mac_parse_result, uip_ethaddr.addr, 6);
 
 	// Swap the static management entry over to the new address: remove the
 	// old one (still in uip_ethaddr) before overwriting it.
@@ -204,247 +230,118 @@ void parse_mac_cmd(void)
 
 	print_string("MAC set to: ");
 	print_mac(uip_ethaddr.addr);
+	cmd_status = CMD_OK;
+}
+
+
+// system mac-table [show|clear]
+void cmd_parse_system_mac_table(void)
+{
+	cmd_expect_words(3);
+
+	if (cmd_compare(2, "show")) {
+		port_l2_learned();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "clear")) {
+		port_l2_forget();
+		cmd_status = CMD_OK;
+	}
+}
+
+// system mgmt-vlan show
+void cmd_parse_system_mgmt_vlan_show(void)
+{
+	cmd_expect_words(3);
+	print_string("Management VLAN: ");
+	print_short(management_vlan);
 	write_char('\n');
-	print_string("Save the startup config to keep it across reboots\n");
+	cmd_status = CMD_OK;
 }
 
-
-void parse_passwd(void)
+// system mgmt-vlan set x
+void cmd_parse_system_mgmt_vlan_set(void)
 {
-	// cmd_words_len can be more then 2 if a SPACE in the password.
-	if (cmd_words_len >= 2) {
-		uint8_t i = cmd_words_b[1];		
-		uint8_t c = 0;
-		uint8_t j = 0;
-		do {
-			c = cmd_buffer[i++];
-			passwd[j++] = c;
-		} while (c != NUL && j < 20);
-		passwd[j] = NUL;
-		/* Logins made with the old password end here. With one session the next
-		 * login pushed a leftover one out; with several it would stay valid. */
-		session_init();
+	cmd_expect_words(4);
+
+	if (atoi_short_word(cmd_words_b[3]) == 0 || atoi_results_short > 4094 || atoi_results_short == 0)
 		return;
-	}
-	cmd_error("Missing password\n");
-}
 
-void parse_syslog(void)
-{
-	if (cmd_words_len < 2) // no argument -> print status
-	{
-		print_string("Current syslog status: ");
-		if (syslog_state.enabled) {
-			print_string("enabled, sending to ");
-			print_ip(syslog_state.server_ip);
-			write_char(':'); itoa_short(syslog_state.server_port);
-			write_char('\n');
-		} else {
-			print_string("disabled\n");
-		}
-		return;
-	}
+	uint16_t new_mgmt_vlan = atoi_results_short;
 
-	if (cmd_compare(1, "on")) {
-		syslog_start();
-	} else if (cmd_compare(1, "off")){
-		syslog_stop();
-	} else if (cmd_compare(1, "ip")) {
-		if (cmd_words_len < 3) { // no additional arguemnt -> print current ip
-			print_string("Current syslog IP: ");
-			print_ip(syslog_state.server_ip);
-			return;
-		} else if (parse_ip(cmd_words_b[2]) != 0) {
-			uint8_t was_enabled = syslog_state.enabled;
-			if (was_enabled)
-				syslog_stop();
-			print_string("Setting new syslog IP.\n");
-			syslog_state.server_ip[0] = ip[0]; syslog_state.server_ip[1] = ip[1];
-			syslog_state.server_ip[2] = ip[2]; syslog_state.server_ip[3] = ip[3];
-			if (was_enabled)
-				syslog_start();
-		} else {
-			cmd_error("Invalid IP address\n");
-		}
-	} else if (cmd_compare(1, "port")) {
-		if (cmd_words_len < 3) { // no additional argument -> print current port
-			print_string("Current syslog port: ");
-			itoa_short(syslog_state.server_port); write_char('\n');
-			return;
-		}
-		/* atoi_short() returns zero for no digits and for a value past
-		 * 65535; port zero is not a port either, so both tests are needed. */
-		if (!atoi_short(cmd_words_b[2]) || !atoi_results_short) {
-			cmd_error("Invalid port\n");
-			return;
-		}
-		/* The port is frozen into the connection by uip_udp_new(), so
-		 * changing it has to tear the connection down and build a new one -
-		 * same dance as setting the address above. */
-		syslog_port_was_on = syslog_state.enabled;
-		if (syslog_port_was_on)
-			syslog_stop();
-		print_string("Setting new syslog port.\n");
-		syslog_state.server_port = atoi_results_short;
-		if (syslog_port_was_on)
-			syslog_start();
-	}
-	else
-	{
-		cmd_error("syslog [on|off|ip [ip-address]|port [number]]\n"
-			  "  on/off enables or disables syslog, ip sets the syslog server IP address,\n"
-			  "  port sets the destination UDP port (default 514)\n");
-	}
-}
+	port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, true);
+	management_vlan = new_mgmt_vlan;
+	port_l2_static_mgmt(uip_ethaddr.addr, new_mgmt_vlan, false);
 
-void parse_session(void)
-{
-	if (cmd_words_len >= 2) {
-		/* atoi_short() returns zero for no digits and for a value past
-		 * 65535; a zero-second timeout is not useful either, so both
-		 * tests are needed. */
-		if (!atoi_short(cmd_words_b[1]) || !atoi_results_short) {
-			cmd_error("Must be 1-65535 s\n");
-			return;
-		}
-		session_timeout = atoi_results_short;
-	}
-	/* Also the confirmation after setting: one message for both. */
-	print_string("Session timeout: ");
-	itoa_short(session_timeout);
-	print_string(" s\n");
-}
+	if (dhcp_state.state != DHCP_OFF)
+		dhcp_start();
 
-// Show software version
-void print_sw_version(void) __banked {
-	print_string("Software version: " VERSION_SW);
-	print_string("\nBuild date: " BUILD_DATE);
-	print_string("\nCompiler: SDCC " STR(__SDCC_VERSION_MAJOR) "." STR(__SDCC_VERSION_MINOR) "." STR(__SDCC_VERSION_PATCH) " #" STR(__SDCC_REVISION));
-	print_string("\nToolchain: " SDCC_TOOLCHAIN);
-	print_string("\nHardware: ");
-	print_string(machine.machine_name);
+	print_string("Management VLAN set to ");
+	print_short(new_mgmt_vlan);
 	write_char('\n');
-}
-		if (cmd_compare(0, "reset")) {
-			print_string("\nRESET\n\n");
-			reset_chip();
-		} else if (cmd_compare(0, "factory-reset")) {
-			print_string("\nFACTORY RESET\n\n");
-			flash_default_config();
-			reset_chip();
-		} else if (cmd_compare(0, "syslog")) {
-			parse_syslog();
-		} else if (cmd_compare(0, "ntp") || cmd_compare(0, "time")) {
-			ntp_parse();
-		} else if (cmd_compare(0, "ip")) {
-			if (cmd_compare(1, "dhcp")) {
-				dhcp_start();
-			} else if (cmd_words_len == 1) {
-				print_string("Current IP: ");
-				print_ip(uip_hostaddr);
-				if (dhcp_state.state == DHCP_LEASING) {
-					print_string(" (dhcp, renewal in sec: ");
-					print_short(dhcp_state.dhcp_timer);
-					write_char(')');
-				} else {
-					print_string(" (static)");
-				}
-				write_char('\n');
-			} else {
-				if (parse_ip(cmd_words_b[1]) != 0) {
-					if (dhcp_state.state)
-						dhcp_stop();
-					uip_ipaddr(&uip_hostaddr, ip[0], ip[1], ip[2], ip[3]);
-					print_string("Setting ip: ");
-					print_ip(ip); write_char('\n');
-				} else {
-					cmd_error("Invalid IP address\n" \
-								 "Error: ip [<ip-address>|dhcp]\n" \
-								 "  The dhcp option enables the dhcp client, calling ip without options prints the current IP\n" \
-								 "  Calling with a valid IP address will stop any ongoing dhcp client and set the IP address\n");
-				}
-			}
-		} else if (cmd_compare(0, "gw")) {
-			if (cmd_words_len == 1) {
-				print_string("Current gw: ");
-				print_ip(uip_draddr); write_char('\n');
-			} else {
-				if (parse_ip(cmd_words_b[1]) != 0) {
-					uip_ipaddr(&uip_draddr, ip[0], ip[1], ip[2], ip[3]);
-					print_string("Setting gw: ");
-					print_ip(ip); write_char('\n');
-				} else {
-					cmd_error("Invalid IP address\n" \
-								 "Error: gw <ip-address>\n");
-				}
-			}
-		} else if (cmd_compare(0, "netmask")) {
-			if (cmd_words_len == 1) {
-				print_string("Current netmask: ");
-				print_ip(uip_netmask); write_char('\n');
-			} else {
-				if (parse_ip(cmd_words_b[1]) != 0) {
-					uip_ipaddr(&uip_netmask, ip[0], ip[1], ip[2], ip[3]);
-					print_string("Setting netmask: ");
-					print_ip(ip); write_char('\n');
-				} else {
-					cmd_error("Invalid IP address\n");
-				}
-			}
-			write_char('\n');
-		} else if (cmd_compare(0, "l2")) {
-			if (cmd_compare(1, "forget"))
-				port_l2_forget();
-			else
-				port_l2_learned();
-		} else if (cmd_compare(0, "mac")) {
-			parse_mac_cmd();
-		} else if (cmd_compare(0, "hostname")) {
-			/* "hostname" alone reports the current name; "hostname <text>"
-			 * sets it, sanitized to JSON-safe printable ASCII. A name with
-			 * spaces would tokenize into several words - reject it instead
-			 * of silently keeping the first one. */
-			if (cmd_words_len == 1) {
-				print_string_x(hostname);
-				write_char('\n');
-			} else if (cmd_words_len == 2) {
-				__xdata uint8_t *hp = &cmd_buffer[cmd_words_b[1]];
-				__xdata char *dst = hostname;
-				for (uint8_t hn = 0; hn < sizeof(hostname) - 1; hn++) {
-					uint8_t c = *hp++;
-					if (c == NUL || c == '\r' || c == '\n')
-						break;
-					*dst++ = name_char(c);
-				}
-				*dst = NUL;
-			} else {
-				cmd_error("hostname [name] - the name must not contain spaces\n");
-			}
-		} else if (cmd_compare(0, "passwd")) {
-			parse_passwd();
-		} else if (cmd_compare(0, "version")) {
-			print_sw_version();
-		} else if (cmd_compare(0, "session")) {
-			parse_session();
-
-
-static uint8_t ntp_cli_server(void) __reentrant
-{
-	__xdata uint8_t *s = &cmd_buffer[cmd_words_b[2]];
-	uint8_t n;
-
-	for (n = 0; s[n] && s[n] != ' '; n++)
-		if (n == DNS_NAME_LEN - 1)
-			return 0;
-	memcpy(ntp_state.server, s, n);
-	ntp_state.server[n] = 0;
-	return n;
+	cmd_status = CMD_OK;
 }
 
-
-static uint8_t ntp_cli_timezone(void) __reentrant
+// system mgmt-vlan [set|show]
+void cmd_parse_system_mgmt_vlan(void)
 {
-	__xdata uint8_t *s = &cmd_buffer[cmd_words_b[2]];
+	cmd_at_least_words(3);
+
+	if (cmd_compare(2, "show")) {
+		cmd_parse_system_mgmt_vlan_show();
+	} else if (cmd_compare(2,"set")) {
+		cmd_parse_system_mgmt_vlan_set();
+	}
+}
+
+// system ntp show
+void cmd_parse_system_ntp_show(void)
+{
+	cmd_expect_words(3);
+	ntp_show();
+	ntp_show_time();
+	cmd_status = CMD_OK;
+}
+
+// system ntp
+void cmd_parse_system_ntp(void)
+{
+	cmd_at_least_words(2);
+
+	if (cmd_compare(2, "server")) {
+		cmd_parse_system_ntp_server();
+	} else if (cmd_compare(2, "interval")) {
+		cmd_parse_system_ntp_interval();
+	} else if (cmd_compare(2, "timezone")) {
+		cmd_parse_system_ntp_timezone();
+	} else if (cmd_compare(2, "show")) {
+		cmd_parse_system_ntp_show();
+	} else if (cmd_compare(2, "on")) {
+		cmd_expect_words(3);
+		ntp_start();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "off")) {
+		cmd_expect_words(3);
+		ntp_stop();
+		cmd_status = CMD_OK;
+	}
+}
+
+void cmd_parse_system_ntp_interval(void)
+{
+	cmd_expect_words(4);
+
+	if (!atoi_short_word(cmd_words_b[3]) || !atoi_results_short || atoi_results_short > 1440)
+		return;
+
+	ntp_state.interval = atoi_results_short;
+	cmd_status = CMD_OK;
+}
+
+void cmd_parse_system_ntp_timezone(void)
+{
+	cmd_expect_words(4);
+
+	__xdata uint8_t *s = &cmd_buffer[cmd_words_b[3]];
 	uint8_t neg = 0, h = 0, m = 0, n = 0;
 	uint16_t v;
 
@@ -453,92 +350,179 @@ static uint8_t ntp_cli_timezone(void) __reentrant
 	while (*s >= '0' && *s <= '9') {
 		h = h * 10 + (*s++ - '0');
 		if (++n > 2)
-			return 0;
+			return;
 	}
 	if (!n)
-		return 0;
+		return;
 	if (*s == ':') {
 		s++;
 		if (s[0] < '0' || s[0] > '9' || s[1] < '0' || s[1] > '9')
-			return 0;
+			return;
 		m = (s[0] - '0') * 10 + s[1] - '0';
 		s += 2;
 	}
 	if ((*s && *s != ' ') || (m && m != 30 && m != 45))
-		return 0;
+		return;
 	v = (uint16_t)h * 60 + m;
 	if (v > (neg ? 720 : 840))
-		return 0;
+		return;
+
 	ntp_state.offset = neg ? -(int16_t)v : (int16_t)v;
-	return 1;
+	cmd_status = CMD_OK;
 }
-
-
-void ntp_parse(void) __banked __reentrant
+// system ntp server blah
+void cmd_parse_system_ntp_server(void)
 {
-	if (cmd_compare(0, "time")) {
-		ntp_show_time();
-		return;
-	}
-	if (cmd_words_len < 2) {
-		ntp_show();
-		return;
-	}
-	if (cmd_compare(1, "on")) {
+	cmd_expect_words(4);
+
+	__xdata uint8_t *s = &cmd_buffer[cmd_words_b[3]];
+	uint8_t n;
+
+	for (n = 0; s[n] && s[n] != ' '; n++)
+		if (n == DNS_NAME_LEN - 1)
+			return;
+	memcpy(ntp_state.server, s, n);
+	ntp_state.server[n] = 0;
+
+	if (ntp_state.enabled)
 		ntp_start();
-		return;
-	}
-	if (cmd_compare(1, "off")) {
-		ntp_stop();
-		return;
-	}
-	if (cmd_words_len < 3)
-		goto err;
-	if (cmd_compare(1, "server")) {
-		if (!ntp_cli_server())
-			goto err;
-		if (ntp_state.enabled)
-			ntp_start();
-		return;
-	}
-	if (cmd_compare(1, "interval")) {
-		if (!atoi_short(cmd_words_b[2]) || !atoi_results_short || atoi_results_short > 1440)
-			goto err;
-		ntp_state.interval = atoi_results_short;
-		return;
-	}
-	if (cmd_compare(1, "timezone")) {
-		if (!ntp_cli_timezone())
-			goto err;
-		return;
-	}
-	if (cmd_compare(1, "dst")) {
-		if (cmd_compare(2, "off"))
-			ntp_state.dst = NTP_DST_OFF;
-		else if (cmd_compare(2, "eu"))
-			ntp_state.dst = NTP_DST_EU;
-		else if (cmd_compare(2, "us"))
-			ntp_state.dst = NTP_DST_US;
-		else
-			goto err;
-		return;
-	}
-err:
-	err_status = ERR_INVALID_ARGUMENT;
-	print_string("Error: ntp [on|off|server <name>|interval <1-1440>|timezone <+hh:mm>|dst off|eu|us]\n");
+	cmd_status = CMD_OK;
 }
-	if (cmd_words_len < 2) {
-		dns_show();
-		return;
+
+
+// system password
+void cmd_parse_system_password(void)
+{
+	cmd_at_least_words(3);
+
+	// cmd_words_len can be more if a SPACE in the password
+	uint8_t i = cmd_words_b[2];
+	uint8_t j = 0;
+	while (cmd_buffer[i + j] != NUL) {
+		if (j == sizeof(passwd) - 1)
+			return;
+		++j;
 	}
-	if (cmd_compare(1, "server") && cmd_words_len >= 3 && parse_ip(cmd_words_b[2])) {
-		memcpy(dns_state.server[0], ip, 4);
-		memset(dns_state.server[1], 0, 4);
-		if (cmd_words_len >= 4) {
-			if (!parse_ip(cmd_words_b[3]))
-				goto err;
-			memcpy(dns_state.server[1], ip, 4);
-		}
+	memcpy(passwd, &cmd_buffer[i], j + 1);
+	/* Logins made with the old password end here. With one session the next
+	 * login pushed a leftover one out; with several it would stay valid. */
+	session_init();
+	cmd_status = CMD_OK;
+}
+
+// system reboot
+void cmd_parse_system_reboot(void)
+{
+	cmd_expect_words(2);
+	print_string("\nREBOOT\n\n");
+	reset_chip();
+	cmd_status = CMD_OK;
+}
+
+// system session-timeout blah
+void cmd_parse_system_session_timeout(void)
+{
+	cmd_expect_words(3);
+
+	if (!atoi_short_word(cmd_words_b[2]) || !atoi_results_short)
 		return;
+
+	session_timeout = atoi_results_short;
+	cmd_status = CMD_OK;
+}
+
+// system syslog [server|port|on|off|show]
+void cmd_parse_system_syslog(void)
+{
+	cmd_at_least_words(3);
+
+	if (cmd_compare(2, "server")) {
+		cmd_parse_system_syslog_server();
+	} else if (cmd_compare(2, "port")) {
+		cmd_parse_system_syslog_port();
+	}else if (cmd_compare(2, "on")) {
+		cmd_expect_words(3);
+		syslog_start();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "off")) {
+		cmd_expect_words(3);
+		syslog_stop();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "show")) {
+		cmd_parse_system_syslog_show();
 	}
-*/
+}
+
+void cmd_parse_system_syslog_server(void)
+{
+	cmd_expect_words(4);
+
+	if (parse_ip(cmd_words_b[3]) == 0)
+		return;
+
+	// The port is frozen into the connection by uip_udp_new(), so
+	// changing it has to tear the connection down and build a new one
+	uint8_t was_enabled = syslog_state.enabled;
+	if (was_enabled)
+		syslog_stop();
+
+	memcpy(syslog_state.server_ip, ip, 4);
+
+	if (was_enabled)
+		syslog_start();
+	cmd_status = CMD_OK;
+}
+
+// system syslog port blah
+void cmd_parse_system_syslog_port(void)
+{
+	cmd_expect_words(4);
+
+	if (!atoi_short_word(cmd_words_b[3]) || !atoi_results_short)
+		return;
+
+	// The port is frozen into the connection by uip_udp_new(), so
+	// changing it has to tear the connection down and build a new one
+	uint8_t syslog_port_was_on = syslog_state.enabled;
+	if (syslog_port_was_on)
+		syslog_stop();
+
+	syslog_state.server_port = atoi_results_short;
+	if (syslog_port_was_on)
+		syslog_start();
+	cmd_status = CMD_OK;
+}
+
+// system syslog show
+void cmd_parse_system_syslog_show(void)
+{
+	cmd_expect_words(3);
+	print_string("Current syslog status: ");
+	if (syslog_state.enabled) {
+		print_string("enabled, sending to ");
+		print_ip(syslog_state.server_ip);
+		write_char(':'); itoa_short(syslog_state.server_port);
+		write_char('\n');
+	} else {
+		print_string("disabled\n");
+	}
+	cmd_status = CMD_OK;
+}
+
+// system version
+void cmd_parse_system_version(void)
+{
+	cmd_expect_words(2);
+	print_sw_version();
+}
+
+void print_sw_version(void) __banked {
+	print_string("Software version: " VERSION_SW);
+	print_string("\nBuild date: " BUILD_DATE);
+	print_string("\nCompiler: SDCC " STR(__SDCC_VERSION_MAJOR) "." STR(__SDCC_VERSION_MINOR) "." STR(__SDCC_VERSION_PATCH) " #" STR(__SDCC_REVISION));
+	print_string("\nToolchain: " SDCC_TOOLCHAIN);
+	print_string("\nHardware: ");
+	print_string(machine.machine_name);
+	write_char('\n');
+	cmd_status = CMD_OK;
+}
