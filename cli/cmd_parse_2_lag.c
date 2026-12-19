@@ -126,30 +126,44 @@ void cmd_parse_lag_NUMBER_laghash(void)
 
 void cmd_parse_lag_NUMBER_stp(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_state(STP_LAG_BASE - 1 + atoi_results_u8);
 }
 
 void cmd_parse_lag_NUMBER_stp_edge(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_edge(STP_LAG_BASE - 1 + atoi_results_u8);
 }
 
 void cmd_parse_lag_NUMBER_stp_cost(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_port_cost(STP_LAG_BASE - 1 + atoi_results_u8);
 }
 
 void cmd_parse_lag_NUMBER_stp_p2p(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_p2p(STP_LAG_BASE - 1 + atoi_results_u8);
 }
 
 void cmd_parse_lag_NUMBER_stp_priority(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_priority(STP_LAG_BASE - 1 + atoi_results_u8);
 }
 
 void cmd_parse_lag_NUMBER_stp_guard(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_guard(STP_LAG_BASE - 1 + atoi_results_u8);
 }
 
 void cmd_parse_lag_NUMBER_stp_filter(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_filter(STP_LAG_BASE - 1 + atoi_results_u8);
 }
 
 // lag 1 remove
