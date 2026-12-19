@@ -14,20 +14,74 @@ extern __code const uint8_t * __code const hex;
 // vlan 2 remove
 void cmd_parse_vlan_NUMBER_remove(void)
 {
+	cmd_expect_words(3);
+
+	vlan_delete(vlan_settings.vlan);
+	cmd_status = CMD_OK;
 }
 
 char vlan_exists(void)
 {
+	return vlan_get(vlan_settings.vlan) == 0 && (sfr_data[0] & 0x02);
 }
 
 //vlan 2 name <name>
 void cmd_parse_vlan_NUMBER_name(void)
 {
+	cmd_expect_words_range(3,4);
+
+	if (cmd_words_len > 3) {
+		uint8_t pos = cmd_words_b[3];
+		uint8_t len = 0;
+		while (!cmd_is_space_or_nul(pos + len))
+			len++;
+
+		// 3 hex digits + name  + " \0"
+		if (vlan_ptr + 5 + len  > VLAN_NAMES_SIZE) {
+			print_string("VLAN name table full, name ignored\n");
+		} else {
+			vlan_name_remove(vlan_settings.vlan);
+			__xdata uint8_t *vlan_str = &vlan_names[vlan_ptr];
+			*vlan_str++ = hex[(vlan_settings.vlan >> 8) & 0xf];
+			*vlan_str++ = hex[(vlan_settings.vlan >> 4) & 0xf] ;
+			*vlan_str++ = hex[vlan_settings.vlan & 0xf];
+			while(!cmd_is_space_or_nul(pos)) {
+				uint8_t c = name_char(cmd_buffer[pos++]);
+				write_char(c);
+				*vlan_str++ = c;
+			}
+			*vlan_str++ = ' ';
+			*vlan_str = NUL;
+			vlan_ptr = vlan_str - vlan_names;
+			print_string("<\n");
+		}
+	} else {
+		vlan_name_remove(vlan_settings.vlan);
+	}
+
+	if (!vlan_exists())
+		vlan_create();
+
+	cmd_status = CMD_OK;
 }
 
 // vlan 2 show
 void cmd_parse_vlan_NUMBER_show(void)
 {
+	cmd_expect_words(3);
+
+	print_string("Name: ");
+	__xdata uint16_t name_index = vlan_name(vlan_settings.vlan);
+	if (name_index == 0xffff) {
+		print_string("(no name)");
+	} else {
+		while (vlan_names[name_index] && vlan_names[name_index] != ' ')
+			write_char(vlan_names[name_index++]);
+	}
+	print_string("\n");
+
+	vlan_print(vlan_settings.vlan);
+	cmd_status = CMD_OK;
 }
 
 // vlan 2 show
@@ -36,114 +90,17 @@ void cmd_parse_vlan_NUMBER_show(void)
 // vlan 2 create
 void cmd_parse_vlan_NUMBER(void)
 {
-}
+	cmd_at_least_words(3);
 
-/*
-
-
-void parse_vlan(void)
-{
-	vlan_settings.vlan = 0;
-	vlan_settings.members = 0;
-	vlan_settings.tagged = 0;
-
-	if (cmd_words_len < 2)
-		goto err;
-
-	// Parse the VLAN number
-	if (atoi_short(cmd_words_b[1]) != 0) {
-		if (atoi_results_short > 4094)
-			goto err;
-		vlan_settings.vlan = atoi_results_short;
-
-		if (cmd_compare(2, "mgmt")) {
-			if (management_vlan == vlan_settings.vlan) {
-				print_string("Management VLAN unchanged\n");
-				return;
-			}
-			port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, true);
-			management_vlan = vlan_settings.vlan;
-			port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, false);
-			if (dhcp_state.state != DHCP_OFF)
-				dhcp_start();
-			if (!vlan_settings.vlan) {
-				print_string("Management VLAN disabled\n");
-			} else {
-				print_string("Management VLAN set to "); print_short(management_vlan); write_char('\n');
-			}
-			return;
-		}
-
-		// Other commands vlan 0 is invalid
-		if (!vlan_settings.vlan)
-			goto err;
-
-		if (cmd_words_len == 3 && cmd_compare(2, "d")) {
-			vlan_delete(vlan_settings.vlan);
-			return;
-		}
-
-		uint8_t w = 2;
-		uint8_t pos = cmd_words_b[w];
-		if (cmd_words_len > w && isletter(cmd_buffer[pos])) {
-			uint8_t i = 0;
-			while (!cmd_is_space_or_nul(pos + i))
-				i++;
-			if (vlan_ptr + i > (VLAN_NAMES_SIZE - 5)) {
-				print_string("VLAN name table full, name ignored\n");
-			} else {
-				vlan_name_remove(vlan_settings.vlan);
-				__xdata uint8_t *vlan_str = &vlan_names[vlan_ptr];
-				*vlan_str++ = hex[(vlan_settings.vlan >> 8) & 0xf];
-				*vlan_str++ = hex[(vlan_settings.vlan >> 4) & 0xf] ;
-				*vlan_str++ = hex[vlan_settings.vlan & 0xf];
-				while(!cmd_is_space_or_nul(pos)) {
-					uint8_t c = name_char(cmd_buffer[pos++]);
-					write_char(c);
-					*vlan_str++ = c;
-				}
-				*vlan_str++ = ' '; *vlan_str = NUL;
-				vlan_ptr = vlan_str - vlan_names;
-				print_string("<\n");
-			}
-			w++;
-		}
-
-		uint8_t ret;
-		uint8_t idx;
-		while (cmd_words_len > w) {
-			idx = cmd_words_b[w++];
-			ret = cmd_parse_port(idx);
-			if (ret == 0)
-				goto err;
-
-			idx += ret;
-			uint16_t pmask = ((uint16_t)1) << atoi_results_u8;
-			vlan_settings.members |= pmask;
-
-			if (cmd_buffer[idx] == 't') {
-				vlan_settings.tagged |= pmask;
-				idx++;
-			}
-
-			if (!cmd_is_space_or_nul(idx))
-				goto err;
-		}
+	if (cmd_compare(2, "show")) {
+		cmd_parse_vlan_NUMBER_show();
+	} else if (cmd_compare(2, "name")) {
+		cmd_parse_vlan_NUMBER_name();
+	} else if (cmd_compare(2, "remove")) {
+		cmd_parse_vlan_NUMBER_remove();
+	} else if (cmd_compare(2, "create")) {
+		cmd_expect_words(3);
 		vlan_create();
-	} else if (cmd_compare(1, "show")) {
-		vlan_dump();
-	} else {
-		goto err;
+		cmd_status = CMD_OK;
 	}
-
-	if (cmd_words_len >= 3 && isletter(cmd_buffer[cmd_words_b[2]])) {
-		print_string("vlan_ptr "); print_short(vlan_ptr); write_char(':');
-		write_char('>'); print_string_x(&vlan_names[0]); write_char('<'); write_char('\n');
-	}
-	return;
-err:
-	cmd_error("vlan (<vlan-id>|show) [port][t]...\n");
 }
-		} else if (cmd_compare(0, "vlan")) {
-			parse_vlan();
-*/
