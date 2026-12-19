@@ -359,90 +359,340 @@ void cmd_parse_port_NUMBER_remove_tagged(void)
 // port 9 isolation limit-to
 void cmd_parse_port_NUMBER_isolation(void)
 {
+	cmd_at_least_words(4);
+
+	if (cmd_compare(3, "show")) {
+		cmd_parse_port_NUMBER_isolation_show();
+	} else if (cmd_compare(3, "off")) {
+		cmd_parse_port_NUMBER_isolation_off();
+	} else if (cmd_compare(3, "limit-to")) {
+		cmd_parse_port_NUMBER_isolation_limit_to();
+	}
 }
 
 // port 1 isolation show
 void cmd_parse_port_NUMBER_isolation_show(void)
 {
+	cmd_expect_words(4);
+	print_string("\nIsolation: ");
+	uint16_t members = port_isolation_get(phy_settings.port);
+	for (uint8_t i = 0; i < 10; i++) {
+		if (members & 1) {
+			print_phys_port(i);
+			write_char(' ');
+		}
+		members >>= 1;
+	}
+	cmd_status = CMD_OK;
 }
 // port 1 isolation off
 void cmd_parse_port_NUMBER_isolation_off(void)
 {
+	cmd_expect_words(4);
+	uint16_t members = 0;
+	for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
+		members |= ((uint16_t)1) << i;
+	members |= PMASK_CPU;
+	port_isolate(phy_settings.port, members);
+	cmd_status = CMD_OK;
 }
 
 // port 1 isolation limit-to 2 3 4
 void cmd_parse_port_NUMBER_isolation_limit_to(void)
 {
+	cmd_at_least_words(5);
+
+	uint16_t members = 0;
+	uint8_t w = 4;
+	while (w < cmd_words_len) {
+		if (cmd_arg_port_cpu_separator(cmd_words_b[w++]) == 0)
+			return;
+		members |= ((uint16_t)1) << atoi_results_u8;
+	}
+
+	port_isolate(phy_settings.port, members);
+	cmd_status = CMD_OK;
 }
 
 // port x mirror-from [none|show]
 // port x mirror-from ports 2 3 4 5]
 void cmd_parse_port_NUMBER_mirror_from(void)
 {
+	cmd_at_least_words(4);
+
+	if (cmd_compare(3, "show")) {
+		cmd_parse_port_NUMBER_mirror_from_show();
+	} else if (cmd_compare(3, "ports")) {
+		cmd_parse_port_NUMBER_mirror_from_ports();
+	} else if (cmd_compare(3, "none")) {
+		cmd_parse_port_NUMBER_mirror_from_none();
+	}
 }
 
 // port 1 mirror-from none
 void cmd_parse_port_NUMBER_mirror_from_none(void)
 {
+	cmd_expect_words(4);
+	port_mirror_del();
+	cmd_status = CMD_OK;
 }
 
 // port 1 mirror-from show
 void cmd_parse_port_NUMBER_mirror_from_show(void)
 {
+	cmd_expect_words(4);
+	reg_read_m(RTL837x_MIRROR_CTRL);
+	uint8_t mPort = sfr_data[3];
+	if (mPort & 1) {
+		print_string("Enabled: ");
+	} else {
+		print_string("NOT Enabled: ");
+	}
+	print_string("Mirroring port: ");
+	print_phys_port(mPort >> 1);
+	reg_read_m(RTL837x_MIRROR_CONF);
+	uint16_t m = sfr_data[0];
+	m = (m << 8) | sfr_data[1];
+	print_string(", Port mask RX: ");
+	print_short(m);
+	m = sfr_data[2];
+	m = (m << 8) | sfr_data[3];
+	print_string(", Port mask TX: ");
+	print_short(m);
+	write_char('\n');
+	cmd_status = CMD_OK;
 }
 
 // port x mirror-from ports 3 4 5
 void cmd_parse_port_NUMBER_mirror_from_ports(void)
 {
+	cmd_at_least_words(5);
+
+	uint8_t w = 4;
+	__xdata uint16_t rx_pmask = 0;
+	__xdata uint16_t tx_pmask = 0;
+
+	while (w < cmd_words_len) {
+		uint8_t idx = cmd_words_b[w++];
+		uint8_t ret = cmd_arg_port(idx);
+		if (ret == 0)
+			return;
+
+		idx += ret;
+
+		ret = cmd_buffer[idx];
+		if (ret == 't' || ret == 'r')
+			idx++;
+		if (!cmd_is_space_or_nul(idx))
+			return;
+		uint16_t pmask = ((uint16_t)1) << atoi_results_u8;
+		if (ret != 't')
+			rx_pmask |= pmask;
+		if (ret != 'r')
+			tx_pmask |= pmask;
+	}
+	port_mirror_set(phy_settings.port, rx_pmask, tx_pmask);
+	cmd_status = CMD_OK;
 }
 
 // port 1 eee [show|disable|speed]
 void cmd_parse_port_NUMBER_eee(void)
 {
+	cmd_at_least_words(4);
+
+	if (cmd_compare(3, "show")) {
+		cmd_expect_words(4);
+		port_eee_status(phy_settings.port);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(3, "disable")) {
+		cmd_expect_words(4);
+		port_eee_disable(phy_settings.port);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(3, "speed")) {
+		cmd_parse_port_NUMBER_eee_speed();
+	}
 }
 
 void cmd_parse_port_NUMBER_eee_speed(void)
 {
+	cmd_expect_words(5);
+
+	__xdata uint8_t speed;
+
+	if (cmd_compare(4, "100m"))
+		speed = EEE_100;
+	else if (cmd_compare(4, "1g"))
+		speed = EEE_1000;
+	else if (cmd_compare(4, "2g5"))
+		speed = EEE_2G5;
+	else if (cmd_compare(4, "10g") && port_to_sds_usage(phy_settings.port) == SDS_EPHY) {
+		uint8_t sds = port_to_sds(phy_settings.port);
+		uint8_t phy_type = machine.sds_settings[sds].sds_settings_t.ephy.type;
+		if (get_phy_max_speed(phy_type) == PHY_SPEED_10G)
+			speed = EEE_10G;
+		else
+			return;
+	} else
+		return;
+
+	port_eee_enable(phy_settings.port, speed);
+	cmd_status = CMD_OK;
 }
 
 // port 1 bw [in|out|show]
 void cmd_parse_port_NUMBER_bw(void)
 {
+	cmd_at_least_words(4);
+
+	if (cmd_compare(3, "in")) {
+		cmd_parse_port_NUMBER_bw_in();
+	} else if (cmd_compare(3, "out")) {
+		cmd_parse_port_NUMBER_bw_out();
+	}
 }
 
 uint8_t cmd_parse_port_NUMBER_bw_in_fc_HEX(__xdata uint32_t *bw)
 {
+	uint8_t hex_size = atoi_hex(cmd_words_b[5]);
+	if (hex_size == 0 || hex_size > 4)
+		return 0;
+
+	*bw = 0;
+
+	uint8_t i = 0;
+	do {
+		hex_size--;
+		*(((uint8_t *)bw) + hex_size) = hexvalue[i++];
+	} while (hex_size);
+
+	if (*bw < 16)
+		return 0;
+
+	return 1;
 }
 
 // port 1 bw in fc ffff
 void cmd_parse_port_NUMBER_bw_in_drop(void)
 {
+	cmd_expect_words(6);
+
+	__xdata uint32_t bw = 0;
+
+	if (!cmd_parse_port_NUMBER_bw_in_fc_HEX(&bw))
+		return;
+
+	bandwidth_ingress_drop(phy_settings.port);
+	bandwidth_ingress_set(phy_settings.port, bw);
+	cmd_status = CMD_OK;
 }
 
 // port 1 bw in fc ffff
 void cmd_parse_port_NUMBER_bw_in_fc(void)
 {
+	cmd_expect_words(6);
+
+	__xdata uint32_t bw = 0;
+
+	if (!cmd_parse_port_NUMBER_bw_in_fc_HEX(&bw))
+		return;
+
+	bandwidth_ingress_fc(phy_settings.port);
+	bandwidth_ingress_set(phy_settings.port, bw);
+	cmd_status = CMD_OK;
 }
 
 // port 1 bw in [drop|fc|off] <hex>
 void cmd_parse_port_NUMBER_bw_in(void)
 {
+	cmd_at_least_words(5);
+
+	if (cmd_compare(4, "off")) {
+		cmd_expect_words(5);
+		bandwidth_ingress_disable(phy_settings.port);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(4, "fc")) {
+		cmd_parse_port_NUMBER_bw_in_fc();
+	} else if (cmd_compare(4, "drop")) {
+		cmd_parse_port_NUMBER_bw_in_drop();
+	}
 }
 
 //port 1 bw out [off|limit] <hex>
 void cmd_parse_port_NUMBER_bw_out(void)
 {
+	cmd_at_least_words(5);
+
+	if (cmd_compare(4, "off")) {
+		cmd_expect_words(5);
+		bandwidth_egress_disable(phy_settings.port);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(4, "limit")) {
+		cmd_parse_port_NUMBER_bw_out_limit();
+	}
 }
 
 // port 1 bw out limit ffff
 void cmd_parse_port_NUMBER_bw_out_limit(void)
 {
+	cmd_expect_words(6);
+
+	__xdata uint32_t bw = 0;
+	uint8_t hex_size = atoi_hex(cmd_words_b[5]);
+	if (hex_size == 0 || hex_size > 4)
+		return;
+
+	uint8_t i = 0;
+	do {
+		hex_size--;
+		*(((uint8_t *) &bw) + hex_size) = hexvalue[i++];
+	} while (hex_size);
+
+	if (bw < 16)
+		return;
+
+	bandwidth_egress_set(phy_settings.port, bw);
+	cmd_status = CMD_OK;
 }
 
 // port 1 bw-storm [bcast|mcast|ucast|umcast] <val> [pps|kbps]
 // port 1 bw-storm [bcast|mcast|ucast|umcast] off
 void cmd_parse_port_NUMBER_storm(void)
 {
+	cmd_expect_words_range(5,6);
+
+	uint8_t type = 0, d;
+	__xdata uint32_t rate;
+	__xdata uint8_t *p;
+
+	while (!cmd_compare(3, storm_types[type])) {
+		if (++type == STORM_TYPES)
+			return;
+	}
+
+	if (cmd_compare(4, "off")) {
+		storm_off(phy_settings.port, type);
+	} else {
+		rate = 0;
+		p = &cmd_buffer[cmd_words_b[4]];
+		do {
+			d = *p++ - '0';
+			if (d > 9 || rate > 99999999)
+				return;
+			rate = (rate << 3) + (rate << 1) + d;
+		} while (*p != ' ' && *p != NUL);
+
+		if (cmd_compare(5, "pps")) {
+			if (!rate || rate > 0xfffff)
+				return;
+			storm_set(phy_settings.port, type, rate, 1);
+		} else if (cmd_compare(5, "kbps")) {
+			if (!rate || rate > 10000000)
+				return;
+			storm_set(phy_settings.port, type, rate, 0);
+		} else
+			return;
+	}
+	cmd_status = CMD_OK;
 }
 
 // port 1 ingress-filter x
@@ -496,337 +746,3 @@ bool sfp_print_measurements(uint8_t sfp)
 
 	return true;
 }
-
-/*
-
-
-void parse_isolate(void)
-{
-	uint16_t members = 0;
-
-	if (cmd_words_len < 3)
-		goto err;
-
-	print_string("\nISOLATE ");
-
-	if (cmd_parse_port_separator(cmd_words_b[1]) == 0)
-		goto err;
-	uint8_t port_configured = atoi_results_u8;
-
-	print_byte(port_configured); write_char('\n');
-
-	if (cmd_compare(2, "show")) {
-		members = port_isolation_get(port_configured);
-		for (uint8_t i = 0; i < 10; i++) {
-			if (members & 1) {
-				print_phys_port(i);
-				write_char(' ');
-			}
-			members >>= 1;
-		}
-		return;
-    }
-
-	if (cmd_compare(2, "off")) {
-		for (uint8_t i = MACHINE_MIN_PORT; i <= MACHINE_MAX_PORT; i++)
-			members |= ((uint16_t)1) << i;
-		members |= PMASK_CPU; // CPU-port
-		port_isolate(port_configured, members);
-		return;
-	}
-
-	uint8_t w = 2;
-	while (w < cmd_words_len) {
-		if (cmd_parse_port_cpu_separator(cmd_words_b[w++]) == 0)
-			goto err;
-		uint8_t port = atoi_results_u8;
-		members |= ((uint16_t)1) << port;
-	}
-
-	port_isolate(port_configured, members);
-	return;
-
-err:
-	cmd_error("isolate <port> [show|off] [port]...\n");
-}
-
-void parse_mirror(void)
-{
-	__xdata uint8_t mirroring_port = 0;
-	__xdata uint16_t rx_pmask = 0;
-	__xdata uint16_t tx_pmask = 0;
-
-	if (cmd_compare(1, "status")) {
-		reg_read_m(RTL837x_MIRROR_CTRL);
-		uint8_t mPort = sfr_data[3];
-		if (mPort & 1) {
-			print_string("Enabled: ");
-		} else {
-			print_string("NOT Enabled: ");
-		}
-		print_string("Mirroring port: ");
-		print_phys_port(mPort >> 1);
-		reg_read_m(RTL837x_MIRROR_CONF);
-		uint16_t m = sfr_data[0];
-		m = (m << 8) | sfr_data[1];
-		print_string(", Port mask RX: ");
-		print_short(m);
-		m = sfr_data[2];
-		m = (m << 8) | sfr_data[3];
-		print_string(", Port mask TX: ");
-		print_short(m);
-		write_char('\n');
-		return;
-	} else if (cmd_compare(1, "off")) {
-		port_mirror_del();
-		return;
-	}
-
-	if (cmd_words_len < 2)
-		goto err;
-
-	// The first argument is the mirroring (monitor) port
-	uint8_t ret = cmd_parse_port_separator(cmd_words_b[1]);
-	if (ret == 0)
-		goto err;
-	mirroring_port = atoi_results_u8;
-
-	uint8_t w = 2;
-	uint8_t port;
-	while (w < cmd_words_len) {
-		uint8_t idx = cmd_words_b[w++];
-		ret = cmd_parse_port(idx);
-		if (ret == 0)
-			goto err;
-
-		idx += ret;
-		port = atoi_results_u8;
-
-		ret = cmd_buffer[idx];
-		if (ret == 't' || ret == 'r')
-			idx++;
-		if (!cmd_is_space_or_nul(idx))
-			goto err;
-		uint16_t pmask = ((uint16_t)1) << port;
-		if (ret != 't')
-			rx_pmask |= pmask;
-		if (ret != 'r')
-			tx_pmask |= pmask;
-	}
-	port_mirror_set(mirroring_port, rx_pmask, tx_pmask);
-	return;
-
-err:
-	cmd_error("Port/command missing: mirror [status/off/<mirroring port> [port][t/r]]...\n");
-	return;
-}
-
-
-void parse_eee(void)
-{
-	__xdata int8_t port = -1;
-	__xdata uint8_t speed = EEE_2G5;
-	__xdata uint8_t speed_word = 0;
-
-	// Check if word 2 is a speed (contains 'g' or 'm') or a port number
-	if (cmd_words_len >= 3) {
-		uint8_t idx = cmd_words_b[2];
-		// Skip digits to check if there's a letter after
-		while (isnumber(cmd_buffer[idx]))
-			idx++;
-		if (cmd_buffer[idx] == 'g' || cmd_buffer[idx] == 'm') {
-			// Word 2 is a speed (e.g., "2g5", "100m", "1g")
-			speed_word = 2;
-		} else if (cmd_is_space_or_nul(idx)) {
-			// Word 2 is a port number
-			if (cmd_parse_port_separator(cmd_words_b[2]) == 0) {
-				cmd_error("Speed word invalid, use: [100m|1g|2g5]\n");
-				return;
-			}
-			port = atoi_results_u8;
-			// Check if word 3 is a speed
-			if (cmd_words_len >= 4)
-				speed_word = 3;
-		}
-	}
-
-	if (port_to_sds_usage(port) == SDS_EPHY) {
-		uint8_t sds = port_to_sds(port);
-		uint8_t phy_type = machine.sds_settings[sds].sds_settings_t.ephy.type;
-		switch (get_phy_max_speed(phy_type)) {
-			case PHY_SPEED_10G:
-				speed = EEE_10G;
-				break;
-			default:
-				break;
-		}
-	}
-
-	// Parse speed if found
-	if (speed_word > 0) {
-		if (cmd_compare(speed_word, "100m"))
-			speed = EEE_100;
-		else if (cmd_compare(speed_word, "1g"))
-			speed = EEE_1000;
-		else if (cmd_compare(speed_word, "2g5"))
-			speed = EEE_2G5;
-		else 
-		{
-			cmd_error("Speed word invalid, use: [100m|1g|2g5]\n");
-			return;
-		}
-	}
-	if (cmd_compare(1, "on")) {
-		if (port >= 0)
-			port_eee_enable(port, speed);
-		else
-			port_eee_enable_all(speed);
-	} else if (cmd_compare(1, "off")) {
-		if (port >= 0)
-			port_eee_disable(port);
-		else
-			port_eee_disable_all();
-	} else if (cmd_compare(1, "status")) {
-		if (port >= 0)
-			port_eee_status(port);
-		else
-			port_eee_status_all();
-	} else {
-		cmd_error("eee [on|off|status] [port] [100m|1g|2g5]\n");
-	}
-}
-
-
-void parse_bw(void)
-{
-	if (cmd_words_len < 3) // Check for at least 3 arguments
-		goto err;
-
-	if (cmd_parse_port_separator(cmd_words_b[2]) == 0)
-		goto err;
-	uint8_t port = atoi_results_u8;
-
-	if (cmd_compare(1, "status")) {
-		bandwidth_status(port);
-		return;
-	}
-
-	if (cmd_words_len < 4) // Check for at least 4 arguments
-		goto err;
-
-	// Ensure first argument is only `in` or `out`.
-	__bit is_in = cmd_compare(1, "in") != 0;
-	if (!(is_in || cmd_compare(1, "out")))
-		goto err;
-
-	if (cmd_compare(3, "drop")) {
-		if (is_in) {
-			bandwidth_ingress_drop(port);
-			return;
-		}
-		goto err;
-	}
-
-	if (cmd_compare(3, "fc")) {
-		if (is_in) {
-			bandwidth_ingress_fc(port);
-			return;
-		}
-		goto err;
-	}
-
-	if (cmd_compare(3, "off")) {
-		if (is_in) {
-			bandwidth_ingress_disable(port);
-		} else  {
-			bandwidth_egress_disable(port);
-		}
-		return;
-	}
-
-	__xdata uint32_t bw = 0;
-	uint8_t hex_size = atoi_hex(cmd_words_b[3]);
-	if (hex_size == 0 || hex_size > 4)
-		goto err;
-
-	uint8_t i = 0;
-	do {
-		hex_size--;
-		*(((uint8_t *) &bw) + hex_size) = hexvalue[i++];
-	} while (hex_size);
-
-	if (bw < 16)
-		goto err;
-
-	if (is_in) {
-		bandwidth_ingress_set(port, bw);
-	} else {
-		bandwidth_egress_set(port, bw);
-	}
-	return;
-
-err:
-	cmd_error("bw [in|out|status] <port> [<hexvalue>|off|drop|fc]\n");
-}
-
-static __code const char * __code const storm_types[STORM_TYPES] = { "bcast", "mcast", "ucast", "umcast" };
-
-void parse_storm(void)
-{
-	uint8_t port, type, d;
-	__xdata uint32_t rate;
-	__xdata uint8_t *p;
-
-	if (cmd_words_len == 1)
-		return storm_show();
-	if (cmd_words_len < 4 || !cmd_parse_port_separator(cmd_words_b[1]))
-		goto err;
-	port = atoi_results_u8;
-
-	type = 0;
-	while (!cmd_compare(2, storm_types[type])) {
-		if (++type == STORM_TYPES)
-			goto err;
-	}
-
-	if (cmd_words_len == 4 && cmd_compare(3, "off"))
-		return storm_off(port, type);
-	if (cmd_words_len != 5)
-		goto err;
-
-	rate = 0;
-	p = &cmd_buffer[cmd_words_b[3]];
-	do {
-		d = *p++ - '0';
-		if (d > 9 || rate > 99999999)
-			goto err;
-		rate = (rate << 3) + (rate << 1) + d;
-	} while (*p != ' ' && *p != NUL);
-
-	if (cmd_compare(4, "pps")) {
-		if (!rate || rate > 0xfffff)
-			goto err;
-		storm_set(port, type, rate, 1);
-	} else if (cmd_compare(4, "kbps")) {
-		if (!rate || rate > 10000000)
-			goto err;
-		storm_set(port, type, rate, 0);
-	} else {
-		goto err;
-	}
-	return;
-
-err:
-	cmd_error("usage: storm [<port> bcast|mcast|ucast|umcast <rate> pps|kbps|off]\n");
-}
-		} else if (cmd_compare(0, "isolate")) {
-			parse_isolate();
-		} else if (cmd_compare(0, "mirror")) {
-			parse_mirror();
-		} else if (cmd_compare(0, "eee")) {
-			parse_eee();
-		} else if (cmd_compare(0, "bw")) {
-			parse_bw();
-		} else if (cmd_compare(0, "storm")) {
-			parse_storm();
-*/
