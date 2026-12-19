@@ -24,20 +24,6 @@ void dns_parse(void) __banked __reentrant
 	__xdata uint8_t *s;
 	uint8_t n;
 
-	if (cmd_words_len < 2) {
-		dns_show();
-		return;
-	}
-	if (cmd_compare(1, "server") && cmd_words_len >= 3 && parse_ip(cmd_words_b[2])) {
-		memcpy(dns_state.server[0], ip, 4);
-		memset(dns_state.server[1], 0, 4);
-		if (cmd_words_len >= 4) {
-			if (!parse_ip(cmd_words_b[3]))
-				goto err;
-			memcpy(dns_state.server[1], ip, 4);
-		}
-		return;
-	}
 	if (cmd_compare(1, "lookup") && cmd_words_len >= 3) {
 		if (dns_state.status == DNS_PENDING) {
 			print_string("DNS: a lookup is already running\n");
