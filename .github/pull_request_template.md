@@ -17,8 +17,8 @@ Please be mindful of the maintainers' time, if it is too verbose for you to read
 - [ ] Other (please describe):
 
 ### Checklist
-Please review and check all that apply. Leave unverified items unchecked and explain them under How to Test.
-- [ ] My code follows the project’s coding style (In the C this is: https://www.kernel.org/doc/html/v4.10/process/coding-style.html)
+Please review and check all that apply. Leave unverified items unchecked and explain why in either Review or Additional Notes.
+- [ ] My code follows the project’s coding style (In the C this is: https://www.kernel.org/doc/html/v4.10/process/coding-style.html, in JS this is 4-space, K&R-style formatting.)
 - [ ] I have tested the changes on the relevant hardware
 - [ ] I have added or updated documentation as needed
 - [ ] All existing and any new tests pass
