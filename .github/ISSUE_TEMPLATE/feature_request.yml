@@ -1,0 +1,27 @@
+name: Feature Request
+description: Request support for a given feature
+title: "[Request]: "
+body:
+  - type: checkboxes
+    id: requirements
+    attributes:
+      label: "I confirm that:"
+      options:
+        - label: I have searched the existing [open and closed issues] and found no matching open PR or request.
+          required: true
+        - label: I'm using the latest build of the firmware and still have a need for it.
+          required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Feature and need
+      description: What feature/standard are you asking for? What problem does it solve for you? Is this likely to be used by many people?
+    validations:
+      required: true
+  - type: textarea
+    id: supporting
+    attributes:
+      label: Supporting documentation
+      description: How other firmware supports the feature (iOS, Dell NOS, Junos OS etc), links to the relevant standard document etc.
+    validations:
+      required: false
