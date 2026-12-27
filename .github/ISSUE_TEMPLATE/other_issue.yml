@@ -1,6 +1,10 @@
 name: Other Issue
-description: Another Issue not covered. If you want general support please start a [Discussion](https://github.com/RTLPlayground/firmware/discussions) or join the [Matrix chat](https://matrix.to/#/#rtlplayground:matrix.org)
+description: Another Issue not covered by the other templates. If you want general support please start a [Discussion](https://github.com/RTLPlayground/firmware/discussions) or join the [Matrix chat](https://matrix.to/#/#rtlplayground:matrix.org)
 body:
+  - type: markdown
+    attributes:
+      value: |
+        This is for another issue not covered by the other templates. If you want general support with a device or to discuss the project/features/something please start a [Discussion](https://github.com/RTLPlayground/firmware/discussions) or join the [Matrix chat](https://matrix.to/#/#rtlplayground:matrix.org)
   - type: checkboxes
     id: requirements
     attributes:

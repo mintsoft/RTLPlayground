@@ -2,6 +2,10 @@ name: Bug report
 description: Report something that is not working as expected. You do not need to know the cause or how to fix it necessarily.
 title: "[Bug]: "
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Report something that is not working as expected. You do not need to know the cause or how to fix it necessarily, however we do need to know what you expected/have experienced on other devices and what was different here. Please ensure you are using the latest build, if this is a regression (something that worked previously but does not anymore) it would be helpful to know the last time that it worked correctly.
   - type: checkboxes
     id: requirements
     attributes:

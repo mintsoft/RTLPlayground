@@ -1,7 +1,11 @@
 name: Feature Request
-description: Request support for a given feature
+description: Request support for a new feature
 title: "[Request]: "
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Request support for a new feature, due to the overall limited space of the firmware we ask that only features which are standardised or widely used be requested at this time.
   - type: checkboxes
     id: requirements
     attributes:
