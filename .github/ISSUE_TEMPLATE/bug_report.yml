@@ -1,7 +1,6 @@
 name: Bug report
 description: Report something that is not working as expected. You do not need to know the cause or how to fix it necessarily.
 title: "[Bug]: "
-labels: ["new"]
 body:
   - type: checkboxes
     id: requirements

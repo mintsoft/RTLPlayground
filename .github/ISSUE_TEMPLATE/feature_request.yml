@@ -1,7 +1,6 @@
 name: Feature Request
 description: Request support for a given feature
 title: "[Request]: "
-labels: ["new"]
 body:
   - type: checkboxes
     id: requirements
