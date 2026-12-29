@@ -76,6 +76,12 @@ void cmd_parse_feature(void)
 // lag 1 [show|...]
 void cmd_parse_lag(void)
 {
+	cmd_at_least_words(3);
+
+	if (atoi_byte_word(cmd_words_b[1]) != 1 || atoi_results_u8 > 4 || atoi_results_u8 < 1)
+		return;
+
+	cmd_parse_lag_NUMBER();
 }
 
 void cmd_parse_help(void)
