@@ -8,38 +8,57 @@ extern __xdata bool lldp_enabled;
 
 void cmd_parse_feature_lldp(void)
 {
+	cmd_expect_words(3);
+
+	if (cmd_compare(2, "on")) {
+		lldp_enabled = 1;
+		trap_rma_set(RTL837X_RMA0E_CONF, RTL837X_RMA_ACT_TRAP);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "off")) {
+		if (lldp_enabled)
+			lldp_shutdown(lldp_logical_port_status);
+		lldp_enabled = 0;
+		trap_rma_set(RTL837X_RMA0E_CONF, RTL837X_RMA_ACT_FORWARD);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "show")) {
+		if (lldp_enabled) {
+			print_string("LLDP: enabled\n");
+		} else {
+			print_string("LLDP: disabled\n");
+		}
+		cmd_status = CMD_OK;
+	}
 }
 void cmd_parse_feature_igmp(void)
 {
+	cmd_expect_words(3);
+
+	if (cmd_compare(2, "on")) {
+		igmp_enable();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "off")) {
+		igmp_setup();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "show")) {
+		igmp_show();
+		cmd_status = CMD_OK;
+	}
 }
 
 void cmd_parse_feature_stp(void)
 {
-}
+	cmd_expect_words(3);
 
-/*
-		} else if (cmd_compare(0, "igmp")) {
-			if (cmd_compare(1, "on"))
-				igmp_enable();
-			else if (cmd_compare(1, "off"))
-				igmp_setup();
-			else if (cmd_compare(1, "show"))
-				igmp_show();
-			else {
-				cmd_error("igmp on|off|show\n");
-			}
-		} else if (cmd_compare(0, "lldp")) {
-			if (cmd_compare(1, "on")) {
-				print_string("LLDP enabled\n");
-				lldp_enabled = 1;
-				trap_rma_set(RTL837X_RMA0E_CONF, RTL837X_RMA_ACT_TRAP);
-			} else if (cmd_compare(1, "off")) {
-				print_string("LLDP disabled\n");
-				if (lldp_enabled)
-					lldp_shutdown(lldp_logical_port_status);
-				lldp_enabled = 0;
-				trap_rma_set(RTL837X_RMA0E_CONF, RTL837X_RMA_ACT_FORWARD);
-			} else {
-				cmd_error("Usage: lldp on|off\n");
-			}
-*/
+	if (cmd_compare(2, "on")) {
+		stp_enabled = 1;
+		stp_setup();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "off")) {
+		stp_off();
+		stp_enabled = 0;
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "show")) {
+		stp_status();
+		cmd_status = CMD_OK;
+	}
+}
