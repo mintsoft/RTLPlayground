@@ -145,4 +145,19 @@ void cmd_parse_system(void)
 // vlan 1 <xxxx>
 void cmd_parse_vlan(void)
 {
+	cmd_at_least_words(2);
+
+	vlan_settings.vlan = 0;
+	vlan_settings.members = 0;
+	vlan_settings.tagged = 0;
+
+	if (atoi_short_word(cmd_words_b[1]) == 0)
+		return;
+
+	if (atoi_results_short > 4094 || atoi_results_short == 0)
+		return;
+
+	vlan_settings.vlan = atoi_results_short;
+
+	cmd_parse_vlan_NUMBER();
 }
