@@ -71,6 +71,8 @@ CMD_PARSER_TABLE(feature_cmds, FEATURE_CMDS);
 // feature [igmp|lldp|stp] ...
 void cmd_parse_feature(void)
 {
+	cmd_at_least_words(2);
+	cmd_execute(1, feature_cmds);
 }
 
 // lag 1 [show|...]
@@ -117,6 +119,7 @@ void cmd_parse_port(void)
 // stp
 void cmd_parse_stp(void)
 {
+	cmd_parse_stp__();
 }
 
 // show

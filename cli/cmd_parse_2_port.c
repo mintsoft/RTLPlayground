@@ -247,41 +247,67 @@ void cmd_parse_port_NUMBER_mtu(void)
 //port 1 lldp [permit|block]
 void cmd_parse_port_NUMBER_lldp(void)
 {
+	cmd_expect_words(4);
+
+	if (cmd_compare(3, "block")) {
+		if (lldp_enabled)
+			lldp_shutdown((uint16_t)1 << phy_settings.port);
+		lldp_logical_port_status &= ~((uint16_t)1 << phy_settings.port);
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(3, "permit")) {
+		lldp_logical_port_status |= (uint16_t)1 << phy_settings.port;
+		cmd_status = CMD_OK;
+	}
 }
 
 //port 1 stp [on|off|mcheck]
 void cmd_parse_port_NUMBER_stp(void)
 {
+	cmd_expect_words(4);
+
+	parse_and_set_stp_state(phy_settings.port);
 }
 
 // port 1 stp-edge [on|auto|off]
 void cmd_parse_port_NUMBER_stp_edge(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_edge(phy_settings.port);
 }
 
 // port 1 stp-cost [auto|1234]
 void cmd_parse_port_NUMBER_stp_cost(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_port_cost(phy_settings.port);
 }
 
 // port 1 stp-p2p [on|auto|off]
 void cmd_parse_port_NUMBER_stp_p2p(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_p2p(phy_settings.port);
 }
 
 // port 1 stp-priority 1234
 void cmd_parse_port_NUMBER_stp_priority(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_priority(phy_settings.port);
 }
 
 // port 1 stp-guard [bpdu|root|none]
 void cmd_parse_port_NUMBER_stp_guard(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_guard(phy_settings.port);
 }
 
 // port 1 stp-filter [on|off]
 void cmd_parse_port_NUMBER_stp_filter(void)
 {
+	cmd_expect_words(4);
+	parse_and_set_stp_filter(phy_settings.port);
 }
 
 // port 1 pvid 4
