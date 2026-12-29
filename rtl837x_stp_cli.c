@@ -19,7 +19,7 @@ uint8_t atoi_byte(uint8_t idx);
 uint8_t cmd_parse_port_separator(uint8_t idx);
 extern __xdata uint8_t atoi_results_u8;
 extern __xdata char save_cmd;
-extern __xdata uint8_t err_status;
+extern __xdata uint8_t cmd_status;
 
 #define TIMES_OK(h, m, f)	((uint16_t)2 * ((f) - 1) >= (m) && (m) >= (uint16_t)2 * ((h) + 1))
 
@@ -70,7 +70,7 @@ void stp_parse(void) __banked __reentrant
 				print_string("Error: the port is in lag ");
 				write_char('1' + stp_ent_of[port] - STP_LAG_BASE);
 				write_char('\n');
-				err_status = ERR_INVALID_ARGUMENT;
+				cmd_status = CMD_ERR_INVALID_ARGUMENT;
 				return;
 			}
 		}
@@ -227,9 +227,9 @@ void stp_parse(void) __banked __reentrant
 	return;
 times:
 	print_string("Error: needs 2*(fwd-1) >= maxage >= 2*(hello+1)\n");
-	err_status = ERR_INVALID_ARGUMENT;
+	cmd_status = CMD_ERR_INVALID_ARGUMENT;
 	return;
 err:
-	err_status = ERR_INVALID_ARGUMENT;
+	cmd_status = CMD_ERR_INVALID_ARGUMENT;
 	print_string("Error: stp on|off|status|clear | prio <0-15> | hello <1-10> | maxage <6-40> | fwd <4-30> | txhold <1-10> | version rstp|stp | pathcost long|short | bpdu filter|flood | port <1-9>|lag <1-4> on|off|mcheck|edge|cost|prio|guard|filter ...\n");
 }
