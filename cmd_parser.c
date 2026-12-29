@@ -102,46 +102,6 @@ __xdata uint16_t atoi_results_short;
 __xdata uint8_t atoi_results_u8;
 
 
-// Sets the management MAC from a "mac <aa:bb:cc:dd:ee:ff>" command (or prints
-// the current one with a bare "mac"). Refuses blank/multicast/all-zero-OUI
-// addresses so the running MAC stays reachable, and
-// re-registers the static L2 management entry so the change applies without a
-// reboot. As a regular command a "mac ..." line in the startup config applies
-// on every boot (execute_config runs before the final static L2 entry).
-void parse_mac_cmd(void)
-{
-	if (cmd_words_len == 1) {
-		print_string("Current MAC: ");
-		print_mac(uip_ethaddr.addr);
-		write_char('\n');
-		return;
-	}
-	if (cmd_words_len != 2 || !parse_mac(cmd_words_b[1])) {
-		cmd_error("mac [<aa:bb:cc:dd:ee:ff>]\n");
-		return;
-	}
-	if ((mac_parse_result[0] & 0x01) || ((mac_parse_result[0] | mac_parse_result[1] | mac_parse_result[2]) == 0)) {
-		cmd_error("the MAC must be unicast with a non-zero first three bytes\n");
-		return;
-	}
-	if (memcmp(mac_parse_result, uip_ethaddr.addr, 6) == 0) {
-		print_string("MAC unchanged\n");
-		return;
-	}
-
-	// Swap the static management entry over to the new address: remove the
-	// old one (still in uip_ethaddr) before overwriting it.
-	port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, true);
-	memcpy(uip_ethaddr.addr, mac_parse_result, 6);
-	port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, false);
-
-	print_string("MAC set to: ");
-	print_mac(uip_ethaddr.addr);
-	write_char('\n');
-	print_string("Save the startup config to keep it across reboots\n");
-}
-
-
 void parse_lag(void)
 {
 	__xdata uint8_t group;
@@ -1133,27 +1093,6 @@ void parse_rnd(void)
 }
 
 
-void parse_passwd(void)
-{
-	// cmd_words_len can be more then 2 if a SPACE in the password.
-	if (cmd_words_len >= 2) {
-		uint8_t i = cmd_words_b[1];		
-		uint8_t c = 0;
-		uint8_t j = 0;
-		do {
-			c = cmd_buffer[i++];
-			passwd[j++] = c;
-		} while (c != NUL && j < 20);
-		passwd[j] = NUL;
-		/* Logins made with the old password end here. With one session the next
-		 * login pushed a leftover one out; with several it would stay valid. */
-		session_init();
-		return;
-	}
-	cmd_error("Missing password\n");
-}
-
-
 void parse_eee(void)
 {
 	__xdata int8_t port = -1;
@@ -1352,92 +1291,6 @@ err:
 	cmd_error("usage: storm [<port> bcast|mcast|ucast|umcast <rate> pps|kbps|off]\n");
 }
 
-void parse_syslog(void)
-{
-	if (cmd_words_len < 2) // no argument -> print status
-	{
-		print_string("Current syslog status: ");
-		if (syslog_state.enabled) {
-			print_string("enabled, sending to ");
-			print_ip(syslog_state.server_ip);
-			write_char(':'); itoa_short(syslog_state.server_port);
-			write_char('\n');
-		} else {
-			print_string("disabled\n");
-		}
-		return;
-	}
-
-	if (cmd_compare(1, "on")) {
-		syslog_start();
-	} else if (cmd_compare(1, "off")){
-		syslog_stop();
-	} else if (cmd_compare(1, "ip")) {
-		if (cmd_words_len < 3) { // no additional arguemnt -> print current ip
-			print_string("Current syslog IP: ");
-			print_ip(syslog_state.server_ip);
-			return;
-		} else if (parse_ip(cmd_words_b[2]) != 0) {
-			uint8_t was_enabled = syslog_state.enabled;
-			if (was_enabled)
-				syslog_stop();
-			print_string("Setting new syslog IP.\n");
-			syslog_state.server_ip[0] = ip[0]; syslog_state.server_ip[1] = ip[1];
-			syslog_state.server_ip[2] = ip[2]; syslog_state.server_ip[3] = ip[3];
-			if (was_enabled)
-				syslog_start();
-		} else {
-			cmd_error("Invalid IP address\n");
-		}
-	} else if (cmd_compare(1, "port")) {
-		if (cmd_words_len < 3) { // no additional argument -> print current port
-			print_string("Current syslog port: ");
-			itoa_short(syslog_state.server_port); write_char('\n');
-			return;
-		}
-		/* atoi_short() returns zero for no digits and for a value past
-		 * 65535; port zero is not a port either, so both tests are needed. */
-		if (!atoi_short(cmd_words_b[2]) || !atoi_results_short) {
-			cmd_error("Invalid port\n");
-			return;
-		}
-		/* The port is frozen into the connection by uip_udp_new(), so
-		 * changing it has to tear the connection down and build a new one -
-		 * same dance as setting the address above. */
-		syslog_port_was_on = syslog_state.enabled;
-		if (syslog_port_was_on)
-			syslog_stop();
-		print_string("Setting new syslog port.\n");
-		syslog_state.server_port = atoi_results_short;
-		if (syslog_port_was_on)
-			syslog_start();
-	}
-	else
-	{
-		cmd_error("syslog [on|off|ip [ip-address]|port [number]]\n"
-			  "  on/off enables or disables syslog, ip sets the syslog server IP address,\n"
-			  "  port sets the destination UDP port (default 514)\n");
-	}
-}
-
-void parse_session(void)
-{
-	if (cmd_words_len >= 2) {
-		/* atoi_short() returns zero for no digits and for a value past
-		 * 65535; a zero-second timeout is not useful either, so both
-		 * tests are needed. */
-		if (!atoi_short(cmd_words_b[1]) || !atoi_results_short) {
-			cmd_error("Must be 1-65535 s\n");
-			return;
-		}
-		session_timeout = atoi_results_short;
-	}
-	/* Also the confirmation after setting: one message for both. */
-	print_string("Session timeout: ");
-	itoa_short(session_timeout);
-	print_string(" s\n");
-}
-
 
 // Parse command into words
 // cmd_words_len contains the number of words found.
@@ -1515,17 +1368,6 @@ void print_gpio_status(void) {
 	}
 }
 
-// Show software version
-void print_sw_version(void) __banked {
-	print_string("Software version: " VERSION_SW);
-	print_string("\nBuild date: " BUILD_DATE);
-	print_string("\nCompiler: SDCC " STR(__SDCC_VERSION_MAJOR) "." STR(__SDCC_VERSION_MINOR) "." STR(__SDCC_VERSION_PATCH) " #" STR(__SDCC_REVISION));
-	print_string("\nToolchain: " SDCC_TOOLCHAIN);
-	print_string("\nHardware: ");
-	print_string(machine.machine_name);
-	write_char('\n');
-}
-
 
 // Identify command
 void cmd_parser(void) __banked
@@ -1546,14 +1388,7 @@ void cmd_parser(void) __banked
 	print_byte(cmd_words_b[6]); write_char('\n');
 #endif
 	if (cmd_words_len >= 1) {
-		if (cmd_compare(0, "reset")) {
-			print_string("\nRESET\n\n");
-			reset_chip();
-		} else if (cmd_compare(0, "factory-reset")) {
-			print_string("\nFACTORY RESET\n\n");
-			flash_default_config();
-			reset_chip();
-		} else if (cmd_compare(0, "sfp")) {
+		if (cmd_compare(0, "sfp")) {
 			parse_sfp();
 		} else if (cmd_compare(0, "stat")) {
 			port_stats_print();
@@ -1585,73 +1420,8 @@ void cmd_parser(void) __banked
 			parse_port();
 		} else if (cmd_compare(0, "mtu")) {
 			parse_mtu();
-		} else if (cmd_compare(0, "syslog")) {
-			parse_syslog();
 		} else if (cmd_compare(0, "dns")) {
 			dns_parse();
-		} else if (cmd_compare(0, "ntp") || cmd_compare(0, "time")) {
-			ntp_parse();
-		} else if (cmd_compare(0, "ip")) {
-			if (cmd_compare(1, "dhcp")) {
-				dhcp_start();
-			} else if (cmd_words_len == 1) {
-				print_string("Current IP: ");
-				print_ip(uip_hostaddr);
-				if (dhcp_state.state == DHCP_LEASING) {
-					print_string(" (dhcp, renewal in sec: ");
-					print_short(dhcp_state.dhcp_timer);
-					write_char(')');
-				} else {
-					print_string(" (static)");
-				}
-				write_char('\n');
-			} else {
-				if (parse_ip(cmd_words_b[1]) != 0) {
-					if (dhcp_state.state)
-						dhcp_stop();
-					uip_ipaddr(&uip_hostaddr, ip[0], ip[1], ip[2], ip[3]);
-					print_string("Setting ip: ");
-					print_ip(ip); write_char('\n');
-				} else {
-					cmd_error("Invalid IP address\n" \
-								 "Error: ip [<ip-address>|dhcp]\n" \
-								 "  The dhcp option enables the dhcp client, calling ip without options prints the current IP\n" \
-								 "  Calling with a valid IP address will stop any ongoing dhcp client and set the IP address\n");
-				}
-			}
-		} else if (cmd_compare(0, "gw")) {
-			if (cmd_words_len == 1) {
-				print_string("Current gw: ");
-				print_ip(uip_draddr); write_char('\n');
-			} else {
-				if (parse_ip(cmd_words_b[1]) != 0) {
-					uip_ipaddr(&uip_draddr, ip[0], ip[1], ip[2], ip[3]);
-					print_string("Setting gw: ");
-					print_ip(ip); write_char('\n');
-				} else {
-					cmd_error("Invalid IP address\n" \
-								 "Error: gw <ip-address>\n");
-				}
-			}
-		} else if (cmd_compare(0, "netmask")) {
-			if (cmd_words_len == 1) {
-				print_string("Current netmask: ");
-				print_ip(uip_netmask); write_char('\n');
-			} else {
-				if (parse_ip(cmd_words_b[1]) != 0) {
-					uip_ipaddr(&uip_netmask, ip[0], ip[1], ip[2], ip[3]);
-					print_string("Setting netmask: ");
-					print_ip(ip); write_char('\n');
-				} else {
-					cmd_error("Invalid IP address\n");
-				}
-			}
-			write_char('\n');
-		} else if (cmd_compare(0, "l2")) {
-			if (cmd_compare(1, "forget"))
-				port_l2_forget();
-			else
-				port_l2_learned();
 		} else if (cmd_compare(0, "igmp")) {
 			if (cmd_compare(1, "on"))
 				igmp_enable();
@@ -1661,29 +1431,6 @@ void cmd_parser(void) __banked
 				igmp_show();
 			else {
 				cmd_error("igmp on|off|show\n");
-			}
-		} else if (cmd_compare(0, "mac")) {
-			parse_mac_cmd();
-		} else if (cmd_compare(0, "hostname")) {
-			/* "hostname" alone reports the current name; "hostname <text>"
-			 * sets it, sanitized to JSON-safe printable ASCII. A name with
-			 * spaces would tokenize into several words - reject it instead
-			 * of silently keeping the first one. */
-			if (cmd_words_len == 1) {
-				print_string_x(hostname);
-				write_char('\n');
-			} else if (cmd_words_len == 2) {
-				__xdata uint8_t *hp = &cmd_buffer[cmd_words_b[1]];
-				__xdata char *dst = hostname;
-				for (uint8_t hn = 0; hn < sizeof(hostname) - 1; hn++) {
-					uint8_t c = *hp++;
-					if (c == NUL || c == '\r' || c == '\n')
-						break;
-					*dst++ = name_char(c);
-				}
-				*dst = NUL;
-			} else {
-				cmd_error("hostname [name] - the name must not contain spaces\n");
 			}
 		} else if (cmd_compare(0, "stp")) {
 			stp_parse();
@@ -1732,8 +1479,6 @@ void cmd_parser(void) __banked
 			parse_physet();
 		} else if (cmd_compare(0, "rnd")) {
 			parse_rnd();
-		} else if (cmd_compare(0, "passwd")) {
-			parse_passwd();
 		} else if (cmd_compare(0, "eee")) {
 			parse_eee();
 		} else if (cmd_compare(0, "bw")) {
@@ -1742,8 +1487,6 @@ void cmd_parser(void) __banked
 			parse_temp();
 		} else if (cmd_compare(0, "storm")) {
 			parse_storm();
-		} else if (cmd_compare(0, "version")) {
-			print_sw_version();
 		} else if (cmd_compare(0, "history")) {
 			__xdata uint16_t p = (cmd_history_ptr + 1) & CMD_HISTORY_MASK;
 			__xdata uint8_t found_begin = 0;
@@ -1759,8 +1502,6 @@ void cmd_parser(void) __banked
 			}
 		} else if (cmd_compare(0, "ingress")) {
 			parse_ingress();
-		} else if (cmd_compare(0, "session")) {
-			parse_session();
 		} else if (cmd_compare(0, "lldp")) {
 			if (cmd_compare(1, "on")) {
 				print_string("LLDP enabled\n");
