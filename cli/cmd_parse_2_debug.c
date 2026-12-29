@@ -6,360 +6,74 @@
 // debug dns lookup blah.com
 void cmd_parse_debug_dns(void)
 {
+	cmd_expect_words(4);
+
+	if (cmd_compare(2, "lookup")) {
+		__xdata uint8_t *s;
+		uint8_t n;
+
+		if (dns_state.status == DNS_PENDING) {
+			print_string("DNS: a lookup is already running\n");
+			return;
+		}
+		s = &cmd_buffer[cmd_words_b[3]];
+		for (n = 0; s[n] && s[n] != ' '; n++) {
+			if (n == DNS_NAME_LEN - 1)
+				return;
+			dns_state.name[n] = s[n];
+		}
+		dns_state.name[n] = 0;
+		dns_state.verbose = 1;
+		dns_lookup();
+
+		if (dns_state.status == DNS_DONE) {
+			print_ip(dns_state.addr);
+			write_char('\n');
+		}
+		cmd_status = CMD_OK;
+	}
 }
 
 void cmd_parse_debug_leds(void)
 {
+	cmd_expect_words(2);
+	leds_dump();
+	cmd_status = CMD_OK;
 }
 
 void cmd_parse_debug_flash(void)
 {
+	cmd_expect_words(3);
+	if (cmd_compare(2, "s")) {
+		print_string("\nSECURITY REGISTERS\n");
+		// The following will only show something else than 0xff if it was programmed for a managed switch
+		print_string("Region 1: ");
+		flash_region.addr = 0x0001000;
+		flash_region.len = 40;
+		flash_read_security();
+		print_string("\nRegion 2: ");
+		flash_region.addr = 0x0002000;
+		flash_region.len = 40;
+		flash_read_security();
+		print_string("\nRegion 3: ");
+		flash_region.addr = 0x0003000;
+		flash_region.len = 40;
+		flash_read_security();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "u")) {
+		print_string("\nJEDEC ID\n");
+		flash_read_jedecid();
+		cmd_status = CMD_OK;
+	} else if (cmd_compare(2, "j")) {
+		print_string("\nUNIQUE ID (note: only 4 bytes are likely correct here!)\n");
+		flash_read_uid();
+		cmd_status = CMD_OK;
+	}
 }
 
 void cmd_parse_debug_gpio(void)
 {
-}
-
-void cmd_parse_debug_phyget(void)
-{
-}
-
-void cmd_parse_debug_physet(void)
-{
-}
-
-void cmd_parse_debug_regget(void)
-{
-}
-
-void cmd_parse_debug_regset(void)
-{
-}
-
-void cmd_parse_debug_rnd(void)
-{
-}
-
-void cmd_parse_debug_sds(void)
-{
-}
-
-void cmd_parse_debug_sdsget(void)
-{
-}
-
-void cmd_parse_debug_sdsset(void)
-{
-}
-
-/*
-
-
-void parse_regget(void)
-{
-	if (cmd_words_len != 2) {
-		goto err;
-	}
-
-	uint8_t hex_size = atoi_hex(cmd_words_b[1]);
-
-	if (hex_size == 0 || hex_size > 2) {
-		goto err;
-	}
-
-	uint16_t reg = hexvalue[0];
-	if (hex_size == 2) {
-		reg <<= 8;
-		reg |= hexvalue[1];
-	}
-
-	print_string("REGGET: ");
-	print_short(reg);
-	print_string(": VAL: ");
-
-	reg_read_m(reg);
-	print_sfr_data();
-	write_char('\n');
-	return;
-
-err:
-	cmd_error("regget <hexvalue>\n\tlike: regget 0BB0 or regget 0c");
-	return;
-}
-
-
-void parse_regset(void)
-{
-	if (cmd_words_len != 3) {
-		goto err;
-	}
-
-	uint8_t hex_size = atoi_hex(cmd_words_b[1]);
-	if (hex_size == 0 || hex_size > 2) {
-		goto err;
-	}
-
-	uint16_t reg = hexvalue[0];
-	if (hex_size == 2) {
-		reg <<= 8;
-		reg |= hexvalue[1];
-	}
-
-	hex_size = atoi_hex(cmd_words_b[2]);
-	if (hex_size == 0 || hex_size > 4) {
-		goto err;
-	}
-
-	// zero sfr memory data
-	sfr_set_zero();
-
-	// copy data over sfr memory
-	uint8_t offset = 4 - hex_size;
-	while(hex_size) {
-		hex_size -= 1;
-		sfr_data[offset + hex_size] = hexvalue[hex_size];
-	}
-	print_string("REGSET: ");
-	print_short(reg);
-
-	reg_write_m(reg);
-
-	print_string(": VAL: ");
-	print_sfr_data();
-	write_char('\n');
-	return;
-
-err:
-	cmd_error("regset <hexvalue> <hexvalue>\n\tlike regset 0b abcd1234.");
-}
-
-
-void parse_sdsget(void)
-{
-	__xdata uint8_t sds_id, page, reg, hex_size;
-
-	if (cmd_words_len != 4) {
-		goto err;
-	}
-
-	if (!atoi_byte(cmd_words_b[1])) {
-		goto err;
-	}
-	sds_id = atoi_results_u8;
-
-	hex_size = atoi_hex(cmd_words_b[2]);
-	if (hex_size != 1) {
-		goto err;
-	}
-	page = hexvalue[0];
-
-	hex_size = atoi_hex(cmd_words_b[3]);
-	if (hex_size != 1) {
-		goto err;
-	}
-	reg = hexvalue[0];
-
-	print_string("SDSGET: ");
-	itoa(sds_id);
-	print_string(":0x");
-	print_byte(page);
-	print_string(":0x");
-	print_byte(reg);
-	print_string(": VAL: ");
-
-	sds_read(sds_id, page, reg);
-	print_phy_data();
-	write_char('\n');
-	return;
-
-err:
-	cmd_error("sdsget <sds-id> <hex:page> <hex:reg>\n");
-	return;
-}
-
-
-void parse_sdsset(void)
-{
-	__xdata uint8_t sds_id, page, reg, hex_size;
-	__xdata uint16_t val;
-
-	if (cmd_words_len != 5) {
-		goto err;
-	}
-
-	if (!atoi_byte(cmd_words_b[1])) {
-		goto err;
-	}
-	sds_id = atoi_results_u8;
-
-	hex_size = atoi_hex(cmd_words_b[2]);
-	if (hex_size != 1) {
-		goto err;
-	}
-	page = hexvalue[0];
-
-	hex_size = atoi_hex(cmd_words_b[3]);
-	if (hex_size != 1) {
-		goto err;
-	}
-	reg = hexvalue[0];
-
-	hex_size = atoi_hex(cmd_words_b[4]);
-	if (hex_size == 0 || hex_size > 2) {
-		goto err;
-	}
-	val = hexvalue[0];
-	if (hex_size == 2) {
-		val <<= 8;
-		val |= hexvalue[1];
-	}
-
-	print_string("SDSSET: ");
-	itoa(sds_id);
-	print_string(":0x");
-	print_byte(page);
-	print_string(":0x");
-	print_byte(reg);
-	print_string(": VAL: ");
-
-	sds_write_v(sds_id, page, reg, val);
-
-	print_short(val);
-	write_char('\n');
-	return;
-
-err:
-	cmd_error("sdsset <sds-id> <hex:page> <hex:reg> <hex:val>\n");
-	return;
-}
-
-
-void parse_phyget(void)
-{
-	__xdata uint8_t phy_id, dev_id, hex_size;
-	__xdata uint16_t reg;
-
-	if (cmd_words_len != 4) {
-		goto err;
-	}
-
-	if (!atoi_byte(cmd_words_b[1])) {
-		goto err;
-	}
-	phy_id = atoi_results_u8;
-
-
-	if (!atoi_byte(cmd_words_b[2])) {
-		goto err;
-	}
-	dev_id = atoi_results_u8;
-
-	hex_size = atoi_hex(cmd_words_b[3]);
-	if (hex_size == 0 || hex_size > 2) {
-		goto err;
-	}
-	reg = hexvalue[0];
-	if (hex_size == 2) {
-		reg <<= 8;
-		reg |= hexvalue[1];
-	}
-
-	print_string("PHYGET: ");
-	itoa(phy_id);
-	print_string(":");
-	itoa(dev_id);
-	print_string(".");
-	print_short(reg);
-	print_string(": VAL: ");
-
-	phy_read(phy_id, dev_id, reg);
-	print_phy_data();
-	write_char('\n');
-	return;
-
-err:
-	cmd_error("phyget <phy-id> <dev-id> <hex:reg>\n");
-	return;
-}
-
-
-void parse_physet(void)
-{
-	__xdata uint8_t phy_id, dev_id, hex_size;
-	__xdata uint16_t reg, val;
-
-	if (cmd_words_len != 5) {
-		goto err;
-	}
-
-	if (!atoi_byte(cmd_words_b[1])) {
-		goto err;
-	}
-	phy_id = atoi_results_u8;
-
-
-	if (!atoi_byte(cmd_words_b[2])) {
-		goto err;
-	}
-	dev_id = atoi_results_u8;
-
-	hex_size = atoi_hex(cmd_words_b[3]);
-	if (hex_size == 0 || hex_size > 2) {
-		goto err;
-	}
-	reg = hexvalue[0];
-	if (hex_size == 2) {
-		reg <<= 8;
-		reg |= hexvalue[1];
-	}
-
-	hex_size = atoi_hex(cmd_words_b[4]);
-	if (hex_size == 0 || hex_size > 2) {
-		goto err;
-	}
-	val = hexvalue[0];
-	if (hex_size == 2) {
-		val <<= 8;
-		val |= hexvalue[1];
-	}
-
-	print_string("PHYSET: ");
-	itoa(phy_id);
-	print_string(":");
-	itoa(dev_id);
-	print_string(".");
-	print_short(reg);
-	print_string(": VAL: ");
-
-	phy_write(phy_id, dev_id, reg, val);
-
-	print_short(val);
-	write_char('\n');
-	return;
-
-err:
-	cmd_error("physet <phy-id> <dev-id> <hex:reg> <hex:val>\n");
-	return;
-}
-
-
-void parse_rnd(void)
-{
-	// In order to get a new random numner, this bit has to be set each time!
-	reg_bit_set(RTL837X_RLDP_RLPP, RLDP_RND_EN);
-	reg_read_m(RTL837X_RAND_NUM1);
-	print_byte(sfr_data[2]);
-	print_byte(sfr_data[3]);
-	reg_read_m(RTL837X_RAND_NUM0);
-	print_byte(sfr_data[0]);
-	print_byte(sfr_data[1]);
-	print_byte(sfr_data[2]);
-	print_byte(sfr_data[3]);
-	write_char('\n');
-}
-
-// Print GPIO status
-void print_gpio_status(void) {
+	cmd_expect_words(2);
 	for (uint8_t idx = 0; idx < 2; idx++) {
 		reg_read(RTL837X_REG_GPIO_00_31_INPUT + (idx * 4));
 		print_string("GPIO ");
@@ -383,83 +97,266 @@ void print_gpio_status(void) {
 		gpio_last_value[(idx *4) + 3] = SFR_DATA_0;
 		write_char('\n');
 	}
+	cmd_status = CMD_OK;
 }
-		} else if (cmd_compare(0, "flash") && cmd_words_len == 2) {
-			uint8_t c = cmd_buffer[cmd_words_b[1]];
-			if (c == 's') {
-				print_string("\nSECURITY REGISTERS\n");
-				// The following will only show something else than 0xff if it was programmed for a managed switch
-				print_string("Region 1: ");
-				flash_region.addr = 0x0001000;
-				flash_region.len = 40;
-				flash_read_security();
-				print_string("\nRegion 2: ");
-				flash_region.addr = 0x0002000;
-				flash_region.len = 40;
-				flash_read_security();
-				print_string("\nRegion 3: ");
-				flash_region.addr = 0x0003000;
-				flash_region.len = 40;
-				flash_read_security();
-			} else if (c == 'j') {
-				print_string("\nJEDEC ID\n");
-				flash_read_jedecid();
-			} else if (c == 'u') {
-				print_string("\nUNIQUE ID (note: only 4 bytes are likely correct here!)\n");
-				flash_read_uid();
-			}
-		} else if (cmd_compare(0, "dns")) {
-			dns_parse();
-		} else if (cmd_compare(0, "sds")) {
-			print_reg(RTL837X_REG_SDS_MODES);
-			write_char('\n');
-		} else if (cmd_compare(0, "gpio")) {
-			print_gpio_status();
-		} else if (cmd_compare(0, "leds")) {
-			leds_dump();
-		} else if (cmd_compare(0, "regget")) {
-			parse_regget();
-		} else if (cmd_compare(0, "regset")) {
-			parse_regset();
-		} else if (cmd_compare(0, "sdsget")) {
-			parse_sdsget();
-		} else if (cmd_compare(0, "sdsset")) {
-			parse_sdsset();
-		} else if (cmd_compare(0, "phyget")) {
-			parse_phyget();
-		} else if (cmd_compare(0, "physet")) {
-			parse_physet();
-		} else if (cmd_compare(0, "rnd")) {
-			parse_rnd();
 
-
-void dns_parse(void) __banked __reentrant
+void cmd_parse_debug_phyget(void)
 {
-	__xdata uint8_t *s;
-	uint8_t n;
+	cmd_expect_words(5);
+	__xdata uint8_t phy_id, dev_id, hex_size;
+	__xdata uint16_t reg;
 
-	if (cmd_compare(1, "lookup") && cmd_words_len >= 3) {
-		if (dns_state.status == DNS_PENDING) {
-			print_string("DNS: a lookup is already running\n");
-			return;
-		}
-		s = &cmd_buffer[cmd_words_b[2]];
-		for (n = 0; s[n] && s[n] != ' '; n++) {
-			if (n == DNS_NAME_LEN - 1)
-				goto err;
-			dns_state.name[n] = s[n];
-		}
-		dns_state.name[n] = 0;
-		dns_state.verbose = 1;
-		dns_lookup();
-		if (dns_state.status == DNS_DONE) {
-			print_ip(dns_state.addr);
-			write_char('\n');
-		}
+	if (!atoi_byte_word(cmd_words_b[2]))
 		return;
+	phy_id = atoi_results_u8;
+
+
+	if (!atoi_byte_word(cmd_words_b[3]))
+		return;
+	dev_id = atoi_results_u8;
+
+	hex_size = atoi_hex(cmd_words_b[4]);
+	if (hex_size == 0 || hex_size > 2)
+		return;
+
+	reg = hexvalue[0];
+	if (hex_size == 2) {
+		reg <<= 8;
+		reg |= hexvalue[1];
 	}
-err:
-	err_status = ERR_INVALID_ARGUMENT;
-	print_string("Error: dns [server <ip> [<ip>]|lookup <name>]\n");
+
+	print_string("PHYGET: ");
+	itoa(phy_id);
+	print_string(":");
+	itoa(dev_id);
+	print_string(".");
+	print_short(reg);
+	print_string(": VAL: ");
+
+	phy_read(phy_id, dev_id, reg);
+	print_phy_data();
+	write_char('\n');
+	cmd_status = CMD_OK;
 }
-*/
+
+void cmd_parse_debug_physet(void)
+{
+	cmd_expect_words(6);
+	__xdata uint8_t phy_id, dev_id, hex_size;
+	__xdata uint16_t reg, val;
+
+	if (!atoi_byte_word(cmd_words_b[2]))
+		return;
+
+	phy_id = atoi_results_u8;
+
+	if (!atoi_byte_word(cmd_words_b[3]))
+		return;
+
+	dev_id = atoi_results_u8;
+
+	hex_size = atoi_hex(cmd_words_b[4]);
+	if (hex_size == 0 || hex_size > 2)
+		return;
+
+	reg = hexvalue[0];
+	if (hex_size == 2) {
+		reg <<= 8;
+		reg |= hexvalue[1];
+	}
+
+	hex_size = atoi_hex(cmd_words_b[5]);
+	if (hex_size == 0 || hex_size > 2)
+		return;
+
+	val = hexvalue[0];
+	if (hex_size == 2) {
+		val <<= 8;
+		val |= hexvalue[1];
+	}
+
+	print_string("PHYSET: ");
+	itoa(phy_id);
+	print_string(":");
+	itoa(dev_id);
+	print_string(".");
+	print_short(reg);
+	print_string(": VAL: ");
+
+	phy_write(phy_id, dev_id, reg, val);
+
+	print_short(val);
+	write_char('\n');
+	cmd_status = CMD_OK;
+}
+
+void cmd_parse_debug_regget(void)
+{
+	cmd_expect_words(3);
+
+	uint8_t hex_size = atoi_hex(cmd_words_b[2]);
+
+	if (hex_size == 0 || hex_size > 2)
+		return;
+
+	uint16_t reg = hexvalue[0];
+	if (hex_size == 2) {
+		reg <<= 8;
+		reg |= hexvalue[1];
+	}
+
+	print_string("REGGET: ");
+	print_short(reg);
+	print_string(": VAL: ");
+
+	reg_read_m(reg);
+	print_sfr_data();
+	write_char('\n');
+	cmd_status = CMD_OK;
+}
+
+void cmd_parse_debug_regset(void)
+{
+	cmd_expect_words(4);
+
+	uint8_t hex_size = atoi_hex(cmd_words_b[2]);
+	if (hex_size == 0 || hex_size > 2)
+		return;
+
+	uint16_t reg = hexvalue[0];
+	if (hex_size == 2) {
+		reg <<= 8;
+		reg |= hexvalue[1];
+	}
+
+	hex_size = atoi_hex(cmd_words_b[3]);
+	if (hex_size == 0 || hex_size > 4)
+		return;
+
+	// zero sfr memory data
+	sfr_set_zero();
+
+	// copy data over sfr memory
+	uint8_t offset = 4 - hex_size;
+	while(hex_size) {
+		hex_size -= 1;
+		sfr_data[offset + hex_size] = hexvalue[hex_size];
+	}
+	print_string("REGSET: ");
+	print_short(reg);
+
+	reg_write_m(reg);
+
+	print_string(": VAL: ");
+	print_sfr_data();
+	write_char('\n');
+	cmd_status = CMD_OK;
+}
+
+void cmd_parse_debug_rnd(void)
+{
+	cmd_expect_words(2);
+	// In order to get a new random numner, this bit has to be set each time!
+	reg_bit_set(RTL837X_RLDP_RLPP, RLDP_RND_EN);
+	reg_read_m(RTL837X_RAND_NUM1);
+	print_byte(sfr_data[2]);
+	print_byte(sfr_data[3]);
+	reg_read_m(RTL837X_RAND_NUM0);
+	print_byte(sfr_data[0]);
+	print_byte(sfr_data[1]);
+	print_byte(sfr_data[2]);
+	print_byte(sfr_data[3]);
+	write_char('\n');
+	cmd_status = CMD_OK;
+}
+
+void cmd_parse_debug_sds(void)
+{
+	cmd_expect_words(2);
+	print_reg(RTL837X_REG_SDS_MODES);
+	write_char('\n');
+	cmd_status = CMD_OK;
+}
+
+void cmd_parse_debug_sdsget(void)
+{
+	cmd_expect_words(5);
+
+	__xdata uint8_t sds_id, page, reg, hex_size;
+
+	if (!atoi_byte_word(cmd_words_b[2]))
+		return;
+
+	sds_id = atoi_results_u8;
+
+	hex_size = atoi_hex(cmd_words_b[3]);
+	if (hex_size != 1)
+		return;
+	page = hexvalue[0];
+
+	hex_size = atoi_hex(cmd_words_b[4]);
+	if (hex_size != 1)
+		return;
+	reg = hexvalue[0];
+
+	print_string("SDSGET: ");
+	itoa(sds_id);
+	print_string(":0x");
+	print_byte(page);
+	print_string(":0x");
+	print_byte(reg);
+	print_string(": VAL: ");
+
+	sds_read(sds_id, page, reg);
+	print_phy_data();
+	write_char('\n');
+	cmd_status = CMD_OK;
+}
+
+void cmd_parse_debug_sdsset(void)
+{
+	cmd_expect_words(6);
+
+	__xdata uint8_t sds_id, page, reg, hex_size;
+	__xdata uint16_t val;
+
+	if (!atoi_byte_word(cmd_words_b[2]))
+		return;
+
+	sds_id = atoi_results_u8;
+
+	hex_size = atoi_hex(cmd_words_b[3]);
+	if (hex_size != 1)
+		return;
+
+	page = hexvalue[0];
+
+	hex_size = atoi_hex(cmd_words_b[4]);
+	if (hex_size != 1)
+		return;
+	reg = hexvalue[0];
+
+	hex_size = atoi_hex(cmd_words_b[5]);
+	if (hex_size == 0 || hex_size > 2)
+		return;
+
+	val = hexvalue[0];
+	if (hex_size == 2) {
+		val <<= 8;
+		val |= hexvalue[1];
+	}
+
+	print_string("SDSSET: ");
+	itoa(sds_id);
+	print_string(":0x");
+	print_byte(page);
+	print_string(":0x");
+	print_byte(reg);
+	print_string(": VAL: ");
+
+	sds_write_v(sds_id, page, reg, val);
+
+	print_short(val);
+	write_char('\n');
+	cmd_status = CMD_OK;
+}
