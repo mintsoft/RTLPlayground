@@ -57,89 +57,6 @@ CMD_PARSER_TABLE(top_level_verbs, VERBS);
 // Identify command
 void cmd_parser(void) __banked
 {
-}
-
-// Parse command into words
-// cmd_words_len contains the number of words found.
-// cmd_words_b[] contains only start of a word offset.
-// Returns the parsing status via `cmd_status`-variable.
-void cmd_tokenize(void) __banked
-{
-}
-
-#define FLASH_READ_BURST_SIZE 0x100
-#define PASSWORD "1234"
-
-#if CONFIG_LEN % FLASH_READ_BURST_SIZE
-	#error "CONFIG_LEN not a multiple of FLASH_READ_BURST_SIZE"
-#endif
-void execute_config(void) __banked
-{
-}
-
-
-// Execute multiple commands
-// If a command is too long or can't be tokenized, remaining commands are not executed
-// Returns the status via `cmd_status`-variable.
-void execute_commands(__xdata uint8_t *p) __banked {
-}
-
-/*
-
-
-// Parse command into words
-// cmd_words_len contains the number of words found.
-// cmd_words_b[] contains only start of a word offset.
-// Returns the parsing status via `err_status`-variable.
-void cmd_tokenize(void) __banked
-{
-#ifdef DEBUG
-	print_string("Tokenizing command\n");
-	print_string_x(&cmd_buffer[0]);
-	write_char('<'); write_char('\n');
-#endif
-	err_status = ERR_OK;
-	uint8_t line_ptr = 0;
-	uint8_t is_white = 1;
-	uint8_t word = 0;
-	uint8_t c = 0;
-
-	while(1) {
-		c = cmd_buffer[line_ptr];
-		
-		if (c == NUL) {
-			// Store the word count
-			cmd_words_len = word;
-			break;
-		}
-
-		if (line_ptr == CMD_BUF_SIZE - 1) {
-			err_status = ERR_CMD_TOO_LONG;
-			return;
-		}
-
-		if (is_white && c != ' ') {
-			is_white = 0;
-
-			cmd_words_b[word++] = line_ptr;
-			if (word >= N_WORDS) {
-				cmd_words_len = 0;
-				print_string("\nSyntax error: too many arguments.");
-				err_status = ERR_TOO_MANY_ARGUMENTS;
-				return;
-			}
-		} else if (c == ' ') {
-			is_white = 1;
-		}
-
-		line_ptr++;
-	}
-}
-
-
-// Identify command
-void cmd_parser(void) __banked
-{
 #ifdef DEBUG
 	print_long(ticks);
 	print_string("Parsing command\n");
@@ -155,40 +72,114 @@ void cmd_parser(void) __banked
 	print_byte(cmd_words_b[5]); write_char(' ');
 	print_byte(cmd_words_b[6]); write_char('\n');
 #endif
-	if (cmd_words_len >= 1) {
-		else {
-			cmd_error("Unknown command\n");
-		}
 
+	if (cmd_words_len < 1)
+		return;
 
-		if (save_cmd && cmd_words_len && err_status == ERR_OK) {
-			// Find end of the cmd-buffer, looking for the NUL-byte.
-			uint8_t i = cmd_words_b[cmd_words_len - 1];
-			do {
-				i++;
-			} while(cmd_buffer[i] != NUL);
+	if (cmd_back_compat) {
+		back_compat_handlers();
+		return;
+	}
 
-			// Copy last cmd-buffer to history.
-			cmd_history_ptr = (cmd_history_ptr + i) & CMD_HISTORY_MASK;
-			__xdata uint16_t p = cmd_history_ptr;
-			cmd_history[cmd_history_ptr] = '\n';
-			cmd_history_ptr = (cmd_history_ptr + 1) & CMD_HISTORY_MASK;
-			do {
-				i--;
-				cmd_history[--p & CMD_HISTORY_MASK] = cmd_buffer[i];
-			} while (i);
+	// New handlers here
+	cmd_status = CMD_ERR_INVALID_COMMAND;
+	cmd_err_str = "";
+
+#ifdef HEALTH
+	if (cmd_compare(0, "health"))
+		cmd_parse_health();
+	else
+#endif
+
+	cmd_execute(0, top_level_verbs);
+
+	if (cmd_status != CMD_OK) {
+		switch (cmd_status) {
+		case CMD_ERR_CUSTOM_ERROR:
+			print_string("Error: ");
+			print_string(cmd_err_str);
+			print_string("\n");
+			return;
+		case CMD_ERR_INCOMPATIBLE:
+			print_string("Change is incompatible (e.g. EEE on SFP)\n");
+			return;
+		case CMD_ERR_INVALID_ARGUMENT:
+			print_string("Invalid arguments to command\n");
+			return;
+		case CMD_ERR_INVALID_COMMAND:
+			print_string("Invalid command\n");
+			return;
+		case CMD_ERR_TOO_LONG:
+			print_string("Command too long\n");
+			return;
+		case CMD_ERR_TOO_MANY_ARGUMENTS:
+			print_string("Too many arguments provided!\n");
+			return;
+		case CMD_ERR_TOO_FEW_ARGUMENTS:
+			print_string("Too few arguments provided!\n");
+			return;
+		case CMD_ERR_WRONG_ARGUMENT_COUNT:
+			print_string("Wrong number of arguments provided!\n");
+			return;
+		default:
+			print_string("UNKNOWN ERROR CODE: ");
+			print_byte(cmd_status);
+			print_string("\nThis is a bug in the firmware error handling\n");
+			return;
 		}
 	}
+	if (save_cmd && cmd_words_len)
+		cmd_history_save();
 }
 
-void clear_command_history(void) __banked
+// Parse command into words
+// cmd_words_len contains the number of words found.
+// cmd_words_b[] contains only start of a word offset.
+// Returns the parsing status via `cmd_status`-variable.
+void cmd_tokenize(void) __banked
 {
-	for (cmd_history_ptr = 0; cmd_history_ptr < CMD_HISTORY_SIZE; cmd_history_ptr++)
-		cmd_history[cmd_history_ptr] = 0;
-	cmd_history_ptr = 0;
-	return;
-}
+#ifdef DEBUG
+	print_string("Tokenizing command\n");
+	print_string_x(&cmd_buffer[0]);
+	write_char('<'); write_char('\n');
+#endif
+	cmd_status = CMD_OK;
+	uint8_t line_ptr = 0;
+	uint8_t is_white = 1;
+	uint8_t word = 0;
+	uint8_t c = 0;
 
+	while(1) {
+		c = cmd_buffer[line_ptr];
+
+		if (c == NUL) {
+			// Store the word count
+			cmd_words_len = word;
+			break;
+		}
+
+		if (line_ptr == CMD_BUF_SIZE - 1) {
+			cmd_status = CMD_ERR_TOO_LONG;
+			return;
+		}
+
+		if (is_white && c != ' ') {
+			is_white = 0;
+
+			cmd_words_b[word++] = line_ptr;
+			if (word >= N_WORDS) {
+				cmd_words_len = 0;
+				print_string("\nSyntax error: too many arguments.");
+				cmd_status = CMD_ERR_TOO_MANY_ARGUMENTS;
+				return;
+			}
+		} else if (c == ' ') {
+			is_white = 1;
+		}
+
+		line_ptr++;
+	}
+}
 
 #define FLASH_READ_BURST_SIZE 0x100
 #define PASSWORD "1234"
@@ -200,6 +191,7 @@ void execute_config(void) __banked
 {
 	__xdata uint32_t pos = CONFIG_START;
 	__xdata uint8_t pages_left = CONFIG_LEN / FLASH_READ_BURST_SIZE;
+	__xdata uint8_t first_page = 1;
 
 	// Set default password, it can be overwritten in the configuration file
 	strtox(passwd, PASSWORD);
@@ -211,6 +203,12 @@ void execute_config(void) __banked
 		flash_region.addr = pos;
 		flash_region.len = FLASH_READ_BURST_SIZE;
 		flash_read_bulk(flash_buf);
+
+		if (first_page) {
+			// Version number comment starts new CLI config
+			cmd_back_compat = (flash_buf[0] != '#');
+			first_page = 0;
+		}
 
 		__xdata uint8_t cfg_idx = 0;
 		uint8_t c = 0;
@@ -229,9 +227,9 @@ void execute_config(void) __banked
 					skipping = 0;
 				} else {
 					cmd_buffer[cmd_idx] = NUL;
-					if (cmd_idx) {
+					if (cmd_idx && cmd_buffer[0] != '#') {
 						cmd_tokenize();
-						if (err_status == ERR_OK)
+						if (cmd_status == CMD_OK)
 							cmd_parser();
 					}
 				}
@@ -255,28 +253,30 @@ config_done:
 	// Start saving commands to cmd_history
 	clear_command_history();
 	save_cmd = 1;
+	cmd_back_compat = 0;
 }
+
 
 // Execute multiple commands
 // If a command is too long or can't be tokenized, remaining commands are not executed
-// Returns the status via `err_status`-variable.
+// Returns the status via `cmd_status`-variable.
 void execute_commands(__xdata uint8_t *p) __banked {
-	__xdata uint8_t failed = ERR_OK;
-	err_status = ERR_OK;
+	__xdata uint8_t failed = CMD_OK;
+	cmd_status = CMD_OK;
 	uint8_t cmd_idx = 0;
 	while (1) {
 		if (*p == 0 || *p == '\n' || *p == '\r') {
 			if (cmd_idx) {
 				cmd_buffer[cmd_idx] = NUL;
 				cmd_tokenize();
-				if (err_status != ERR_OK)
+				if (cmd_status != CMD_OK)
 					return;
 				cmd_parser();
-				if (failed == ERR_OK)
-					failed = err_status;
+				if (failed == CMD_OK)
+					failed = cmd_status;
 			}
 			if (*p == 0) {
-				err_status = failed;
+				cmd_status = failed;
 				return;
 			}
 			cmd_idx = 0;
@@ -288,11 +288,10 @@ void execute_commands(__xdata uint8_t *p) __banked {
 				print_string("ERROR: Command too long: ");
 				print_string_x(cmd_buffer);
 				write_char('\n');
-				err_status = ERR_CMD_TOO_LONG;
+				cmd_status = CMD_ERR_TOO_LONG;
 				return;
 			}
 		}
 		p++;
 	};
 }
-*/
