@@ -105,6 +105,11 @@
     "pcb": "PCB_K0801W_V2_0"
   },
   {
+    "machine": "HISOURCE_HI_K0801WS_V1_0",
+    "friendly_name": "Hisource Hi-K0801WS",
+    "pcb": "PCB_K0801W_V1_0"
+  },
+  {
     "machine": "HONGYAVISION_HYWS_SGT0204S",
     "friendly_name": "Hongyavision HYWS-SGT0204S",
     "pcb": "2G5F4_10G2_V1_01"
@@ -258,7 +263,7 @@
     "machine": "MOKERLINK_2G05110GS",
     "friendly_name": "MokerLink 2G05110GS",
     "pcb": "PCB_SWTG115AS_V1_0_11639"
-  },  
+  },
   {
     "machine": "MOKERLINK_2G08110GSN",
     "friendly_name": "MokerLink 2G08110GSN",
@@ -327,6 +332,11 @@
   {
     "machine": "SODOLA_SL902_SWTGW124AS",
     "friendly_name": "Sodola SL902-SWTGW124AS",
+    "pcb": "PCB_SWTG024AS_V2_1_1_19023"
+  },
+  {
+    "machine": "SODOLA_SL902_SWTG024AS",
+    "friendly_name": "Sodola SL902-SWTG024AS",
     "pcb": "PCB_SWTG024AS_V2_1_1_19023"
   },
   {
@@ -405,6 +415,11 @@
     "pcb": "PCB_SWTG018AS_V2_1_0_19030"
   },
   {
+    "machine": "XIKESTOR_SKS3200_8E1X_P",
+    "friendly_name": "XikeStor SKS3200-8E1X-P",
+    "pcb": "PCB_AFG_SWTG118ANS_V1_2_17459"
+  },
+  {
     "machine": "YUANLEY_YS25_0402",
     "friendly_name": "YuanLey YS25-0402",
     "pcb": "PCB_K0402W_V1_0"
@@ -417,6 +432,11 @@
   {
     "machine": "YULINCA_2G09110GSMN",
     "friendly_name": "YuLinca 2G09110GSMN",
+    "pcb": "PCB_SWTG018AS_A_V2_0_1_19649"
+  },
+  {
+    "machine": "YULINCA_2G09110GSN",
+    "friendly_name": "YuLinca 2G09110GSN",
     "pcb": "PCB_SWTG018AS_A_V2_0_1_19649"
   },
   {
@@ -458,5 +478,10 @@
     "machine": "KuWFi_HG0801XG_P",
     "friendly_name": "KuWfi HG0801XG-P",
     "pcb": "HG0801XG_V1_1"
+  },
+  {
+    "machine": "NPA_AP_7024_2_5G",
+    "friendly_name": "NPA AP-7024-2.5G",
+    "pcb": "F7005_2_5GPOE_V1_0"
   }
 ]
